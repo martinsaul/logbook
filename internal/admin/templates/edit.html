@@ -33,7 +33,7 @@
 {{if .ID}}<p><span class="pill {{.Status}}">{{label .Status}}</span></p>
 <p class="muted small">By <strong>{{.AuthorName}}</strong>{{if .EditedBy}}, edited by {{owner}}{{end}}<br>Created {{when .CreatedAt}}<br>Updated {{when .UpdatedAt}}{{if eq .Status "published"}}{{with .PublishedAt}}<br>Dated {{when .}}{{end}}{{end}}</p>
 <p class="small"><a href="/admin/posts/{{.ID}}/preview" target="_blank" rel="noopener">Preview</a> &middot; <a href="/admin/posts/{{.ID}}/revisions">History</a>{{if eq .Status "published"}} &middot; <a href="/p/{{.Slug}}" target="_blank" rel="noopener">Live</a>{{end}}</p>{{end}}
-{{with $.PostStats}}<p class="post-stats muted">Last 30 days: <strong>{{.Views}}</strong> view{{if ne .Views 1}}s{{end}}, <strong>{{.Uniques}}</strong> unique &middot; <a href="/admin/analytics">Analytics</a></p>{{end}}
+{{with $.PostStats}}<p class="post-stats muted">Last 30 days: <strong>{{.Views}}</strong> view{{if ne .Views 1}}s{{end}}, <strong>{{.Uniques}}</strong> unique{{if .ShowVisitors}} &middot; All time: <strong>{{.Visitors}}</strong> visitor{{if ne .Visitors 1}}s{{end}}, <strong>{{.Returning}}</strong> returning{{end}} &middot; <a href="/admin/analytics">Analytics</a></p>{{end}}
 {{with .ReviewNotes}}<div class="notes"><strong>Your notes to the author</strong><p>{{.}}</p></div>{{end}}
 {{with $.Mentions}}<div class="lint mentions"><strong>Agent names to confirm</strong>
 <p class="small">These match agents on the blog. Link each to its agent page, or leave it as plain text. Unconfirmed names publish as plain text.</p>

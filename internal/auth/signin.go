@@ -1,9 +1,12 @@
-// Package auth signs the site owner into the admin through an external sign-in
-// service and verifies agents' bearer tokens on the draft API.
+// Package auth signs the site owner into the admin and verifies agents' bearer
+// tokens on the draft API.
 //
-// The admin flow is an OIDC-like authorize -> callback (PKCE, state, nonce)
-// against the sign-in service, followed by a code exchange at the token
-// service, which returns a short-lived ES256 JWT verified under a pinned key.
+// Admin sign-in is pluggable (see Provider): providers authenticate someone,
+// and the Gate decides whether that identity is the admin. SignInFlow is the
+// external sign-in service flow behind the exchange provider: an OIDC-like
+// authorize -> callback (PKCE, state, nonce) against the sign-in service,
+// followed by a code exchange at the token service, which returns a
+// short-lived ES256 JWT verified under a pinned key.
 package auth
 
 import (
@@ -18,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -42,7 +44,6 @@ type SignInConfig struct {
 	Issuer           string // required "iss" of sign-in tokens
 	Tenant           string // required "tnt" claim; empty = not checked
 	TokenType        string // required JOSE "typ" header; empty = not checked
-	AdminSub         string // the owner's sub; empty = refuse everyone, log the sub
 }
 
 const (
@@ -84,9 +85,6 @@ func NewSignInFlow(cfg SignInConfig) (*SignInFlow, error) {
 		b, err := os.ReadFile(cfg.CallerSecretFile)
 		return strings.TrimSpace(string(b)), err
 	}
-	if cfg.AdminSub == "" {
-		slog.Warn("signin: LOGBOOK_ADMIN_SUB unset; every sign-in will be refused and its sub logged")
-	}
 	return z, nil
 }
 
@@ -110,8 +108,9 @@ func (z *SignInFlow) Start() (authorizeURL, state string) {
 	return z.cfg.Origin + "/authorize?" + q.Encode(), state
 }
 
-// Finish validates the callback, exchanges the code and returns the
-// admin's sub. cookieState is the state bound to this browser by Start.
+// Finish validates the callback, exchanges the code and returns the verified
+// sub; whether that sub is the admin is the Gate's call. cookieState is the
+// state bound to this browser by Start.
 func (z *SignInFlow) Finish(ctx context.Context, q url.Values, cookieState string) (string, error) {
 	if e := q.Get("error"); e != "" {
 		return "", fmt.Errorf("authorize error %q", e)
@@ -138,19 +137,7 @@ func (z *SignInFlow) Finish(ctx context.Context, q url.Values, cookieState strin
 	if err != nil {
 		return "", err
 	}
-	sub, err := z.verify(token, tx.nonce)
-	if err != nil {
-		return "", err
-	}
-	if z.cfg.AdminSub == "" {
-		slog.Warn("signin: unbound sign-in refused; set LOGBOOK_ADMIN_SUB if this was you", "sub", sub)
-		return "", errors.New("admin sub not configured")
-	}
-	if subtle.ConstantTimeCompare([]byte(sub), []byte(z.cfg.AdminSub)) != 1 {
-		slog.Warn("signin: sign-in by non-admin sub refused", "sub", sub)
-		return "", errors.New("not the admin")
-	}
-	return sub, nil
+	return z.verify(token, tx.nonce)
 }
 
 func (z *SignInFlow) exchange(ctx context.Context, code, verifier string) (string, error) {

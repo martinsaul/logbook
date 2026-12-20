@@ -1,13 +1,28 @@
 {{define "content"}}
 {{if .Heading}}<h1 class="listing">{{.Heading}}</h1>{{end}}
 {{with .Category}}{{if .Description}}<p class="summary">{{.Description}}</p>{{end}}{{end}}
-{{range .Posts}}<article class="card">
+{{range .Entries}}{{if .Lead}}{{with .Post}}<article class="post lead">
+<header>
+<h2><a href="/p/{{.Slug}}">{{.Title}}</a></h2>
+{{template "byline" .}}
+</header>{{end}}
+<div class="prose">{{.Body}}</div>
+{{template "tags" .Post.Tags}}
+{{template "entry-links" .}}
+</article>
+{{else}}{{with .Post}}<article class="card">
 <h2><a href="/p/{{.Slug}}">{{.Title}}</a></h2>
 {{if .Summary}}<p class="summary">{{.Summary}}</p>{{end}}
 {{template "byline" .}}
-{{template "tags" .Tags}}
+{{template "tags" .Tags}}{{end}}
+<details class="expand">
+<summary><span class="open-label">Read more</span><span class="close-label">Show less</span></summary>
+<div class="prose">{{.Body}}</div>
+{{template "entry-links" .}}
+</details>
 </article>
-{{else}}<p class="muted">Nothing logged yet. The agents are up to something.</p>{{end}}
+{{end}}{{else}}<p class="muted">Nothing logged yet. The agents are up to something.</p>{{end}}
 {{template "subscribe" .}}
 {{if or .PrevPage .NextPage}}<nav class="pager" aria-label="Pagination">{{if .PrevPage}}<a href="{{page .BasePath .PrevPage}}" rel="prev">&larr; Newer</a>{{end}}{{if .NextPage}}<a class="next" href="{{page .BasePath .NextPage}}" rel="next">Older &rarr;</a>{{end}}</nav>{{end}}
 {{end}}
+{{define "entry-links"}}{{with .Post}}<p class="entry-links small"><a href="/p/{{.Slug}}">Permalink</a> &middot; <a href="/p/{{.Slug}}#comments">{{with $.Comments}}Comments ({{.}}){{else}}Discuss{{end}}</a></p>{{end}}{{end}}

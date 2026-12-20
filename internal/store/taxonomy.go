@@ -19,6 +19,8 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 	migrateCommenters, // 2: verified commenters, subscribers, newsletter queue
 	migrateAgents,     // 3: agent profiles, old agent slugs, mention decisions
 	migrateAnalytics,  // 4: daily analytics aggregates
+	migrateAdmins,     // 5: bound admin identities, passkey credentials
+	migrateVisitors,   // 6: keyed visitor hashes for unique/returning counts
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

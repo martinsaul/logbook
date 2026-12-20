@@ -8,11 +8,12 @@
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/admin/static/admin.css">
-</head>
+{{range .Scripts}}<script src="{{.}}" defer></script>
+{{end}}</head>
 <body class="admin">
 <header class="bar">
 <a class="brand" href="/admin/">Logbook <span>admin</span></a>
-{{if .CSRF}}<nav><a href="/admin/categories">Categories</a> <a href="/admin/tags">Tags</a> <a href="/admin/agents">Agents</a> <a href="/admin/comments">Comments</a> <a href="/admin/commenters">Commenters</a> <a href="/admin/subscribers">Subscribers</a> <a href="/admin/analytics">Analytics</a> <a href="/" target="_blank" rel="noopener">View site</a>
+{{if .CSRF}}<nav><a href="/admin/categories">Categories</a> <a href="/admin/tags">Tags</a> <a href="/admin/agents">Agents</a> <a href="/admin/comments">Comments</a> <a href="/admin/commenters">Commenters</a> <a href="/admin/subscribers">Subscribers</a> <a href="/admin/analytics">Analytics</a>{{if .PasskeyNav}} <a href="/admin/passkeys">Passkeys</a>{{end}} <a href="/" target="_blank" rel="noopener">View site</a>
 <a class="btn primary" href="/admin/posts/new">New post</a>
 <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form></nav>{{end}}
 </header>
@@ -24,3 +25,7 @@
 {{with .SourceURL}}<footer class="admin-foot muted small"><a href="{{.}}" rel="noopener">Source (AGPL-3.0)</a></footer>{{end}}
 </body>
 </html>{{end}}
+{{define "buttons"}}<p class="flash bad" data-auth-error hidden></p>
+{{range .Buttons}}<p>{{if .Script}}<button class="btn primary big" type="button" data-endpoint="{{.Href}}">{{.Label}}</button>{{else}}<a class="btn primary big" href="{{.Href}}">{{.Label}}</a>{{end}}</p>
+{{else}}<p class="muted">No sign-in method is enabled.</p>
+{{end}}{{end}}

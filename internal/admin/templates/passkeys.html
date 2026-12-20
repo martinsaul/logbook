@@ -1,0 +1,14 @@
+{{define "content"}}<h1>Passkeys <span class="count">{{len .Passkeys}}</span></h1>
+<p class="muted small">Passkeys that sign you in to this admin. Removing one stops it working here (also remove it from your device or password manager). The last one can't be removed.</p>
+{{if .Passkeys}}<table class="list">
+<tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr>
+{{range .Passkeys}}<tr>
+<td>{{.Label}}</td>
+<td class="small muted">{{when .CreatedAt}}</td>
+<td class="small muted">{{with .LastUsedAt}}{{when .}}{{else}}never{{end}}</td>
+<td><form method="post" action="/admin/passkeys/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn" name="action" value="remove">Remove</button></form></td>
+</tr>
+{{end}}</table>{{else}}<p class="muted">No passkeys yet.</p>{{end}}
+<h2>Add a passkey</h2>
+<p class="add-passkey"><label>Name<input id="passkey-label" maxlength="60" placeholder="e.g. Laptop"></label></p>
+{{template "buttons" .}}{{end}}

@@ -14,7 +14,7 @@ const (
 )
 
 type session struct {
-	sub     string
+	id      Identity
 	csrf    string
 	expires time.Time
 }
@@ -27,9 +27,9 @@ type Sessions struct {
 
 func NewSessions() *Sessions { return &Sessions{m: map[string]session{}} }
 
-// Create issues a session cookie for sub.
-func (s *Sessions) Create(w http.ResponseWriter, sub string) {
-	id := randB64(32)
+// Create issues a session cookie for id.
+func (s *Sessions) Create(w http.ResponseWriter, id Identity) {
+	key := randB64(32)
 	s.mu.Lock()
 	now := time.Now()
 	for k, v := range s.m {
@@ -37,26 +37,26 @@ func (s *Sessions) Create(w http.ResponseWriter, sub string) {
 			delete(s.m, k)
 		}
 	}
-	s.m[id] = session{sub: sub, csrf: randB64(24), expires: now.Add(sessionTTL)}
+	s.m[key] = session{id: id, csrf: randB64(24), expires: now.Add(sessionTTL)}
 	s.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: true,
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: key, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
 }
 
-// Get returns the session's sub and CSRF token.
-func (s *Sessions) Get(r *http.Request) (sub, csrf string, ok bool) {
+// Get returns the session's identity and CSRF token.
+func (s *Sessions) Get(r *http.Request) (id Identity, csrf string, ok bool) {
 	c, err := r.Cookie(SessionCookie)
 	if err != nil {
-		return "", "", false
+		return Identity{}, "", false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v, ok := s.m[c.Value]
 	if !ok || time.Now().After(v.expires) {
 		delete(s.m, c.Value)
-		return "", "", false
+		return Identity{}, "", false
 	}
-	return v.sub, v.csrf, true
+	return v.id, v.csrf, true
 }
 
 func (s *Sessions) Destroy(w http.ResponseWriter, r *http.Request) {

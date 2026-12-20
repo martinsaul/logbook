@@ -6,9 +6,10 @@ import (
 	"time"
 )
 
-// Analytics are aggregates only: per-day counters, never per-request rows.
-// No IP address, user agent or visitor hash is ever written; uniques arrive
-// already counted (see internal/analytics). Days are UTC "2006-01-02" strings.
+// Analytics are per-day counters, never per-request rows. No IP address or
+// user agent is ever written; daily uniques arrive already counted (see
+// internal/analytics). The only identifiers stored are the keyed visitor
+// hashes in visitors.go. Days are UTC "2006-01-02" strings.
 
 // AnalyticsRetentionMonths is how long daily aggregates are kept.
 const AnalyticsRetentionMonths = 13
@@ -100,10 +101,14 @@ type AnalyticsBatch struct {
 	Paths       []AnalyticsPath
 	Sources     []AnalyticsSource
 	Aggregators []AnalyticsAggregator
+	Visitors    []VisitorDay   // keyed visitor hashes seen, one per visitor and day
+	PostVisits  []PostVisit    // views of a post per visitor and day
+	Aliases     []VisitorAlias // applied after the rows above
 }
 
 func (b AnalyticsBatch) Empty() bool {
-	return len(b.Days) == 0 && len(b.Paths) == 0 && len(b.Sources) == 0 && len(b.Aggregators) == 0
+	return len(b.Days) == 0 && len(b.Paths) == 0 && len(b.Sources) == 0 && len(b.Aggregators) == 0 &&
+		len(b.Visitors) == 0 && len(b.PostVisits) == 0 && len(b.Aliases) == 0
 }
 
 // AddAnalytics folds a batch into the daily rows in one transaction.
@@ -146,6 +151,9 @@ func (s *Store) AddAnalytics(ctx context.Context, b AnalyticsBatch) error {
 			a.Day, a.Name, a.Subscribers); err != nil {
 			return err
 		}
+	}
+	if err := s.addVisitors(ctx, tx, b); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

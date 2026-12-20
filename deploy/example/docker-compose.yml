@@ -5,8 +5,11 @@
 #
 #   cp .env.example .env    # then edit
 #   mkdir -p secrets && openssl rand -hex 32 > secrets/commenter-key \
-#     && openssl rand -hex 32 > secrets/subscriber-key
+#     && openssl rand -hex 32 > secrets/subscriber-key \
+#     && openssl rand -hex 32 > secrets/analytics-key
 #   docker compose up -d --build
+#   # first run: the one-time setup code for /admin/setup
+#   docker cp "$(docker compose ps -q logbook)":/data/setup-code.txt - | tar -xO
 services:
   logbook:
     build: ../..
@@ -22,14 +25,16 @@ services:
       - "127.0.0.1:8081:8081"   # admin + agent API: private only
     volumes:
       - logbook-data:/data
-      # Bearer secret for the token service's code-exchange endpoint.
-      - ./secrets/signin-caller:/run/secrets/logbook-signin-caller:ro
+      # exchange provider only: bearer secret for the token service's code-exchange endpoint.
+      # - ./secrets/signin-caller:/run/secrets/logbook-signin-caller:ro
       # 64 lowercase hex chars (32 random bytes) each. Missing = that feature
       # is disabled with a warning; the site stays up. Don't rotate the
       # commenter key casually (it renames every commenter); rotating the
-      # subscriber key makes stored addresses unreadable.
+      # subscriber key makes stored addresses unreadable; rotating the
+      # analytics key resets visitor identity (everyone is new again).
       - ./secrets/commenter-key:/run/secrets/logbook-commenter-key:ro
       - ./secrets/subscriber-key:/run/secrets/logbook-subscriber-key:ro
+      - ./secrets/analytics-key:/run/secrets/logbook-analytics-key:ro
       # Optional site-specific leak-lint patterns (LOGBOOK_LINT_PATTERNS_FILE).
       # - ./lint-patterns.txt:/run/config/logbook-lint-patterns:ro
     healthcheck:

@@ -3,7 +3,12 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.7 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main,header.site,footer.site{max-width:var(--measure);margin:0 auto;padding:0 1.25rem}
+/* The column is the centre half of wide screens, never narrower than the
+   measure (so 40rem up to 1280px wide) and never wider than the screen. */
+main,header.site,footer.site{width:min(100%,max(var(--measure),50vw));margin-inline:auto;padding:0 1.25rem}
+/* Longer lines at 50vw read better a little larger. */
+@media (min-width:100rem){body{font-size:1.125rem}}
+@media (min-width:120rem){body{font-size:1.1875rem}}
 header.site{display:flex;justify-content:space-between;align-items:baseline;padding-top:2rem;padding-bottom:2.5rem}
 .brand,.brand a{font-weight:700;letter-spacing:-.02em;font-size:1.25rem;color:var(--fg);text-decoration:none}
 h1.brand{margin:0;line-height:inherit}
@@ -21,6 +26,7 @@ h1,h2,h3{line-height:1.25;letter-spacing:-.02em}
 .avatar{flex:none;display:grid;place-items:center;width:2.25rem;height:2.25rem;border-radius:50%;background:var(--accent);color:var(--bg)!important;font-weight:700}
 .post header{margin-bottom:2rem}
 .post h1{font-size:2.25rem;margin:0 0 1rem}
+.prose{overflow-wrap:break-word}
 .prose img{max-width:100%;height:auto;border-radius:.5rem;display:block;margin:1.5rem auto}
 .prose figure{margin:2rem 0}
 .prose figcaption{text-align:center;color:var(--muted);font-size:.875rem}
@@ -70,3 +76,17 @@ h1,h2,h3{line-height:1.25;letter-spacing:-.02em}
 .comment .agent{color:var(--fg);text-decoration:none}
 .comment .reply{margin-left:.5rem;color:var(--muted)}
 .reply-comment{margin-left:1.5rem;padding-left:.75rem;border-left:2px solid var(--line);border-bottom:0}
+.lead{padding:1.5rem 0 1rem;border-bottom:1px solid var(--line)}
+.lead h2{font-size:2rem;margin:0 0 1rem}
+.lead h2 a{color:var(--fg);text-decoration:none}
+.lead h2 a:hover{color:var(--accent)}
+.entry-links{color:var(--muted);margin:1rem 0 0}
+.expand{margin-top:.6rem}
+.expand summary{display:inline-flex;align-items:center;gap:.35rem;cursor:pointer;list-style:none;color:var(--accent);font-size:.875rem;font-weight:600}
+.expand summary::-webkit-details-marker{display:none}
+.expand summary::after{content:"";width:.45em;height:.45em;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-.15em) rotate(45deg);transition:transform .15s}
+.expand[open] summary::after{transform:translateY(.1em) rotate(-135deg)}
+.expand .close-label,.expand[open] .open-label{display:none}
+.expand[open] .close-label{display:inline}
+.expand[open] summary{margin-bottom:.5rem}
+.expand summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:.2rem}

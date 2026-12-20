@@ -108,3 +108,56 @@ func TestBuildChart(t *testing.T) {
 		t.Fatal("empty day should have no bar")
 	}
 }
+
+func TestAnalyticsVisitorCounts(t *testing.T) {
+	st, c := setup(t)
+	ctx := context.Background()
+	mk := func(title string) *store.Post {
+		p := &store.Post{Title: title, Body: "x", AuthorID: "a", AuthorName: "Ada"}
+		if err := st.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetStatus(ctx, p.ID, store.StatusPublished, "", nil); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	quiet, popular := mk("Quiet post"), mk("Popular post")
+	now := time.Now().UTC()
+	today, yesterday := now.Format(store.DayFormat), now.AddDate(0, 0, -1).Format(store.DayFormat)
+	v := func(n byte) []byte { return []byte(strings.Repeat(string(rune('a'+n)), 16)) }
+	b := store.AnalyticsBatch{
+		Paths: []store.AnalyticsPath{{Day: today, Path: "/p/" + popular.Slug, Kind: "page", Views: 900},
+			{Day: today, Path: "/p/" + quiet.Slug, Kind: "page", Views: 3}},
+		Days: []store.AnalyticsDay{{Day: today, Views: 903}, {Day: yesterday, Views: 5}},
+		Visitors: []store.VisitorDay{{Day: yesterday, Visitor: v(1)}, {Day: today, Visitor: v(1)},
+			{Day: today, Visitor: v(2)}, {Day: today, Visitor: v(3)}},
+		PostVisits: []store.PostVisit{{Day: yesterday, Slug: quiet.Slug, Visitor: v(1), Views: 1},
+			{Day: today, Slug: quiet.Slug, Visitor: v(1), Views: 1}, {Day: today, Slug: quiet.Slug, Visitor: v(2), Views: 1},
+			{Day: today, Slug: popular.Slug, Visitor: v(3), Views: 2}},
+	}
+	if err := st.AddAnalytics(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	body := c.do("GET", "/admin/analytics?range=7d", nil).Body.String()
+	for _, want := range []string{
+		`<span class="stat-n">3</span><span class="stat-l">Unique visitors`,
+		`<span class="stat-n">1</span><span class="stat-l">Returning visitors`,
+		`<td>` + today + `</td><td class="num">903</td><td class="num">3</td><td class="num">1</td>`,
+		`<td>` + yesterday + `</td><td class="num">5</td><td class="num">1</td><td class="num">0</td>`,
+		`Popular post</a> <a class="small muted" href="/admin/posts/` + strconv.FormatInt(popular.ID, 10) + `">edit</a></td><td class="num">900</td><td class="num">1</td><td class="num">0</td>`,
+		`Quiet post</a> <a class="small muted" href="/admin/posts/` + strconv.FormatInt(quiet.ID, 10) + `">edit</a></td><td class="num">3</td><td class="num">2</td><td class="num">1</td>`,
+		"Visitor tracking is off",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Index(body, "Popular post") > strings.Index(body, "Quiet post") {
+		t.Error("posts should be sorted by views")
+	}
+	edit := c.do("GET", "/admin/posts/"+strconv.FormatInt(quiet.ID, 10), nil).Body.String()
+	if !strings.Contains(edit, "All time: <strong>2</strong> visitors, <strong>1</strong> returning") {
+		t.Error("edit page lacks visitor counts")
+	}
+}

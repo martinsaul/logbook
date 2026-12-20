@@ -1,9 +1,14 @@
 {{define "content"}}<h1>Analytics</h1>
 <nav class="ranges" aria-label="Range">{{range .Ranges}}<a href="/admin/analytics?range={{.}}"{{if eq . $.Range}} class="on" aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
-<p class="muted small">{{.From}} to {{.To}} (UTC). Counted on the public site without cookies or scripts; visitors are a keyed daily hash that is never stored, so uniques are per day and summed over the range. Updated every minute.</p>
+<p class="muted small">{{.From}} to {{.To}} (UTC). Counted on the public site, server-side and without scripts. Updated every minute.
+Daily uniques are an in-memory hash that is never stored, summed over the range.
+Visitors are a first-party cookie, or for browsers that don't keep it, a keyed hash of the IP address; only keyed hashes are stored, and bots and visitors sending Do Not Track or Global Privacy Control are left out.
+A visitor is <strong>returning</strong> once seen on two or more different days: for the range, first seen before their last visit in it.{{if not .Identifies}} <strong>Visitor tracking is off</strong>: set an analytics key (LOGBOOK_ANALYTICS_KEY_FILE) to count unique and returning visitors.{{end}}</p>
 <div class="stats">
 <div class="stat"><span class="stat-n">{{num .Views}}</span><span class="stat-l">Page views</span></div>
-<div class="stat"><span class="stat-n">{{num .Uniques}}</span><span class="stat-l">Unique visitors <span class="muted">(daily, summed)</span></span></div>
+<div class="stat"><span class="stat-n">{{num .Visitors}}</span><span class="stat-l">Unique visitors</span></div>
+<div class="stat"><span class="stat-n">{{num .Returning}}</span><span class="stat-l">Returning visitors</span></div>
+<div class="stat"><span class="stat-n">{{num .Uniques}}</span><span class="stat-l">Daily uniques <span class="muted">(summed)</span></span></div>
 <div class="stat"><span class="stat-n">{{num .FeedSubs}}</span><span class="stat-l">Feed subscribers <span class="muted">(est.)</span></span></div>
 <div class="stat"><span class="stat-n">{{num .BotHits}}</span><span class="stat-l">Bot hits <span class="muted">(not counted above)</span></span></div>
 </div>
@@ -17,8 +22,19 @@
 </figure>{{else}}<p class="muted">No views in this range yet.</p>{{end}}{{end}}
 </section>
 <div class="cols">
+<section class="group"><h2>Visitors per day</h2>
+{{if .VisitorDays}}<table class="list"><tr><th>Day</th><th class="num">Views</th><th class="num">Unique</th><th class="num">Returning</th></tr>
+{{range .VisitorDays}}<tr><td>{{.Day}}</td><td class="num">{{num .Views}}</td><td class="num">{{num .Unique}}</td><td class="num">{{num .Returning}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">No identified visitors in this range.</p>{{end}}
+</section>
+<section class="group"><h2>Posts, all time</h2>
+<p class="small muted">Views over the kept history; unique and returning visitors since visitor tracking began. A returning visitor read the post on two or more different days.</p>
+{{if .AllPosts}}<table class="list"><tr><th>Post</th><th class="num">Views</th><th class="num">Unique</th><th class="num">Returning</th></tr>
+{{range .AllPosts}}<tr><td><a href="{{.Path}}" target="_blank" rel="noopener">{{.Title}}</a> <a class="small muted" href="/admin/posts/{{.ID}}">edit</a></td><td class="num">{{num .Views}}</td><td class="num">{{num .Uniques}}</td><td class="num">{{num .Returning}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">Nothing yet.</p>{{end}}
+</section>
 <section class="group"><h2>Top posts</h2>
-{{if .TopPosts}}<table class="list"><tr><th>Post</th><th class="num">Views</th><th class="num">Unique</th></tr>
+{{if .TopPosts}}<table class="list"><tr><th>Post</th><th class="num">Views</th><th class="num">Daily uniques</th></tr>
 {{range .TopPosts}}<tr><td><a href="{{.Path}}" target="_blank" rel="noopener">{{.Title}}</a>{{if .ID}} <a class="small muted" href="/admin/posts/{{.ID}}">edit</a>{{end}}</td><td class="num">{{num .Views}}</td><td class="num">{{num .Uniques}}</td></tr>
 {{end}}</table>{{else}}<p class="muted">Nothing yet.</p>{{end}}
 </section>

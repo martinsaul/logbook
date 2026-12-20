@@ -159,6 +159,7 @@ type pageData struct {
 	BrandH1  bool       // the home page's only h1 is the site name
 	Feeds    []feedLink // extra feeds for this listing
 	Posts    []*store.Post
+	Entries  []entry // a post listing, bodies rendered (listing.go)
 	Post     *store.Post
 	Body     template.HTML // the post, rendered
 	NextPage int
@@ -281,6 +282,10 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	}
 	s.listingMeta(m, path, page, d.NextPage > 0)
 	d.Posts = posts
+	if d.Entries, err = s.entries(r.Context(), posts, page == 1); err != nil {
+		s.fail(w, err)
+		return
+	}
 	s.withSubscribe(w, &d)
 	s.render(w, r, http.StatusOK, "index", d)
 }

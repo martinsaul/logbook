@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/martinsaul/logbook/internal/auth"
 	"github.com/martinsaul/logbook/internal/store"
 )
 
@@ -30,7 +31,7 @@ func setup(t *testing.T) (*store.Store, *client) {
 	t.Cleanup(func() { st.Close() })
 	s := New(st, nil, dir, nil)
 	rec := httptest.NewRecorder()
-	s.sessions.Create(rec, "owner-sub")
+	s.sessions.Create(rec, auth.Identity{Provider: "test", Subject: "owner-sub"})
 	c := &client{h: s.Handler(), cookie: rec.Result().Cookies()[0]}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(c.cookie)
@@ -254,7 +255,7 @@ func TestOptionsOwnerSourceAndCSP(t *testing.T) {
 	s := New(st, nil, dir, nil)
 	s.Configure(Options{OwnerName: "Rosalind", SignInOrigin: "https://auth.example", SourceURL: "https://code.example/fork"})
 	rec := httptest.NewRecorder()
-	s.sessions.Create(rec, "owner-sub")
+	s.sessions.Create(rec, auth.Identity{Provider: "test", Subject: "owner-sub"})
 	c := &client{h: s.Handler(), cookie: rec.Result().Cookies()[0]}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(c.cookie)

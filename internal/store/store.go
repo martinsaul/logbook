@@ -581,6 +581,35 @@ func (s *Store) Comments(ctx context.Context, postID int64, pending bool) ([]Com
 	return s.queryComments(ctx, q, args...)
 }
 
+// CommentCounts returns how many approved comments each post has, as the post
+// page counts them. Posts without comments are absent from the map.
+func (s *Store) CommentCounts(ctx context.Context, postIDs []int64) (map[int64]int, error) {
+	out := map[int64]int{}
+	if len(postIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(postIDs))
+	for i, id := range postIDs {
+		args[i] = id
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT post_id, COUNT(*) FROM comments
+	  WHERE approved = 1 AND rejected_at IS NULL AND post_id IN (?`+strings.Repeat(",?", len(postIDs)-1)+`)
+	  GROUP BY post_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 // commentCols selects a comment with its post, commenter and agent; queries
 // using it continue with WHERE and qualify columns with c.
 const commentCols = `c.id, c.post_id, p.title, p.slug, c.name, c.body, c.approved, c.created_at,

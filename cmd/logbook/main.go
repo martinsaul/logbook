@@ -11,10 +11,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -23,6 +23,8 @@ import (
 	"github.com/martinsaul/logbook/internal/analytics"
 	"github.com/martinsaul/logbook/internal/api"
 	"github.com/martinsaul/logbook/internal/auth"
+	"github.com/martinsaul/logbook/internal/auth/exchange"
+	_ "github.com/martinsaul/logbook/internal/auth/passkey" // registers the passkey provider
 	"github.com/martinsaul/logbook/internal/ident"
 	"github.com/martinsaul/logbook/internal/mail"
 	"github.com/martinsaul/logbook/internal/newsletter"
@@ -103,12 +105,14 @@ func main() {
 		go (&newsletter.Worker{St: st, Mail: email.smtp, Keys: email.subscriber, BaseURL: *baseURL, SiteTitle: cfg.Title}).Run(ctx)
 	}
 
-	signin, signinOrigin, err := newSignIn(*adminAddr)
+	gate, signinOrigin, err := newAuth(ctx, st, *adminAddr, *dataDir, cfg.Title)
 	if err != nil {
 		fatal("admin sign-in", err)
 	}
-	adm := admin.New(st, signin, imgDir, pub.Handler())
-	adm.Configure(admin.Options{OwnerName: owner, SignInOrigin: signinOrigin, SourceURL: sourceURL, Linter: linter})
+	adm := admin.New(st, gate, imgDir, pub.Handler())
+	analyticsKey, analyticsRetention := analyticsConfig()
+	adm.Configure(admin.Options{OwnerName: owner, SignInOrigin: signinOrigin, SourceURL: sourceURL, Linter: linter,
+		Analytics: analyticsKey != nil})
 	if jwks := setting("LOGBOOK_TOKEN_JWKS"); jwks == "" {
 		slog.Warn("agent API disabled: set LOGBOOK_TOKEN_JWKS (and LOGBOOK_TOKEN_ISSUER) to the token service's JWKS URL")
 	} else {
@@ -132,7 +136,8 @@ func main() {
 	adminMux := adm.Handler()
 
 	// Page-view counting on the public listener only (not the admin copy).
-	counter := analytics.New(analytics.Config{BaseURL: *baseURL, TrustedProxies: trusted}, st)
+	counter := analytics.New(analytics.Config{BaseURL: *baseURL, TrustedProxies: trusted,
+		Key: analyticsKey, RetentionDays: analyticsRetention}, st)
 	go counter.Run(ctx, time.Minute)
 
 	servers := []*http.Server{
@@ -223,71 +228,98 @@ func setupEmail(ctx context.Context, st *store.Store) emailSetup {
 	return e
 }
 
+// analyticsConfig reads the analytics key and the visitor retention. A missing
+// or bad key only turns off visitor identity (the cookie and stored visitor
+// hashes), with a warning; aggregate counting goes on. Retention 0 means the
+// default.
+func analyticsConfig() (key []byte, retentionDays int) {
+	if k, err := loadKey("LOGBOOK_ANALYTICS_KEY_FILE", "/run/secrets/logbook-analytics-key"); err != nil {
+		slog.Warn("unique/returning visitor counts disabled: no analytics key, so no cookie is set and no visitor hash stored", "err", err)
+	} else {
+		key = k
+	}
+	if v := os.Getenv("LOGBOOK_ANALYTICS_RETENTION_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			slog.Warn("LOGBOOK_ANALYTICS_RETENTION_DAYS is not a positive number of days; using the default",
+				"value", v, "default", store.DefaultVisitorRetentionDays)
+		} else {
+			retentionDays = n
+		}
+	}
+	return key, retentionDays
+}
+
 func loadKey(envName, def string) ([]byte, error) {
 	return ident.LoadKeyFile(env(envName, def))
 }
 
-// newSignIn returns the external sign-in flow and its origin, or a
-// loopback-only dev stand-in when LOGBOOK_DEV_SIGNIN=1 (refused unless the
-// admin listener is on 127.0.0.1).
-func newSignIn(adminAddr string) (admin.SignIn, string, error) {
+// newAuth builds the admin's sign-in: the providers in LOGBOOK_AUTH_PROVIDERS
+// (default passkey), or with LOGBOOK_DEV_SIGNIN=1 a loopback-only stand-in
+// (refused unless the admin listener is on 127.0.0.1). It also returns an
+// external sign-in origin the admin CSP must allow, if any.
+func newAuth(ctx context.Context, st *store.Store, adminAddr, dataDir, siteName string) (*auth.Gate, string, error) {
+	var providers []auth.Provider
+	var pinned []auth.Identity
 	if os.Getenv("LOGBOOK_DEV_SIGNIN") == "1" {
 		if host, _, _ := net.SplitHostPort(adminAddr); host != "127.0.0.1" {
 			return nil, "", errors.New("LOGBOOK_DEV_SIGNIN requires the admin listener on 127.0.0.1")
 		}
 		slog.Warn("DEV sign-in enabled: anyone on loopback is admin")
-		return devSignIn{}, "", nil
-	}
-	cfg := signInConfigFromEnv()
-	var missing []string
-	for _, v := range []struct{ name, val string }{
-		{"LOGBOOK_SIGNIN_ORIGIN", cfg.Origin},
-		{"LOGBOOK_SIGNIN_REDIRECT", cfg.RedirectURI},
-		{"LOGBOOK_SIGNIN_EXCHANGE_URL", cfg.ExchangeURL},
-		{"LOGBOOK_SIGNIN_JWK", cfg.SigninJWK},
-		{"LOGBOOK_SIGNIN_KID", cfg.SigninKID},
-		{"LOGBOOK_TOKEN_ISSUER", cfg.Issuer},
-	} {
-		if v.val == "" {
-			missing = append(missing, v.name)
+		providers, pinned = []auth.Provider{devSignIn{}}, []auth.Identity{devOwner}
+	} else {
+		names := splitList(cmpOr(setting("LOGBOOK_AUTH_PROVIDERS"), "passkey"))
+		var err error
+		providers, err = auth.Build(names, auth.Env{Setting: setting, Store: st, SiteName: siteName})
+		if err != nil {
+			return nil, "", fmt.Errorf("%w (or LOGBOOK_DEV_SIGNIN=1 with the admin listener on 127.0.0.1 for local development)", err)
 		}
 	}
-	if len(missing) > 0 {
-		return nil, "", fmt.Errorf("admin sign-in is not configured; set %s (or LOGBOOK_DEV_SIGNIN=1 with the admin listener on 127.0.0.1 for local development)", strings.Join(missing, ", "))
+	// Legacy: a pinned exchange subject is the admin with no stored binding.
+	if sub := setting("LOGBOOK_ADMIN_SUB"); sub != "" {
+		pinned = append(pinned, auth.Identity{Provider: exchange.Name, Subject: sub})
 	}
-	if cfg.TokenType == "" {
-		slog.Warn("LOGBOOK_SIGNIN_TOKEN_TYPE unset: the typ header of sign-in tokens is not checked")
+	setupFile := cmpOr(setting("LOGBOOK_SETUP_CODE_FILE"), filepath.Join(dataDir, "setup-code.txt"))
+	gate, err := auth.NewGate(ctx, auth.GateConfig{Store: st, Providers: providers, Pinned: pinned, SetupFile: setupFile})
+	if err != nil {
+		return nil, "", err
 	}
-	f, err := auth.NewSignInFlow(cfg)
-	return f, cfg.Origin, err
+	if s := gate.Setup(); s != nil {
+		slog.Warn("no admin yet: open /admin/setup on the admin listener and enter the one-time setup code. "+
+			"It is in the setup code file, never in this log; read it with `cat` on the host, or with Docker: "+
+			"docker cp <container>:"+s.Path()+" - | tar -xO", "file", s.Path())
+	}
+	origin := ""
+	for _, p := range providers {
+		if o, ok := p.(interface{ Origin() string }); ok {
+			origin = o.Origin()
+		}
+	}
+	return gate, origin, nil
 }
 
-// signInConfigFromEnv reads the sign-in settings. Renamed variables still
-// accept their old names (see legacyEnv), with a deprecation warning.
-func signInConfigFromEnv() auth.SignInConfig {
-	return auth.SignInConfig{
-		Origin:           strings.TrimRight(setting("LOGBOOK_SIGNIN_ORIGIN"), "/"),
-		ClientID:         cmpOr(setting("LOGBOOK_SIGNIN_CLIENT"), "logbook-admin"),
-		RedirectURI:      setting("LOGBOOK_SIGNIN_REDIRECT"),
-		ExchangeURL:      setting("LOGBOOK_SIGNIN_EXCHANGE_URL"),
-		CallerSecretFile: cmpOr(setting("LOGBOOK_SIGNIN_CALLER_SECRET_FILE"), "/run/secrets/logbook-signin-caller"),
-		SigninJWK:        setting("LOGBOOK_SIGNIN_JWK"),
-		SigninKID:        setting("LOGBOOK_SIGNIN_KID"),
-		Issuer:           setting("LOGBOOK_TOKEN_ISSUER"),
-		Tenant:           setting("LOGBOOK_TOKEN_TENANT"),
-		TokenType:        setting("LOGBOOK_SIGNIN_TOKEN_TYPE"),
-		AdminSub:         setting("LOGBOOK_ADMIN_SUB"),
-	}
-}
+// signInConfigFromEnv reads the exchange sign-in settings. Renamed variables
+// still accept their old names (see legacyEnv), with a deprecation warning.
+func signInConfigFromEnv() auth.SignInConfig { return exchange.ConfigFrom(setting) }
 
+// devSignIn is the loopback-only stand-in provider: one click signs in.
 type devSignIn struct{}
 
-func (devSignIn) Start() (string, string) { return "/admin/auth/callback?state=dev", "dev" }
-func (devSignIn) Finish(_ context.Context, q url.Values, state string) (string, error) {
-	if q.Get("state") != "dev" || state != "dev" {
-		return "", errors.New("dev state mismatch")
-	}
-	return "dev-owner", nil
+var devOwner = auth.Identity{Provider: "dev", Subject: "dev-owner", Label: "dev"}
+
+func (devSignIn) Name() string  { return "dev" }
+func (devSignIn) Label() string { return "Sign in (dev)" }
+func (d devSignIn) Button(bool) auth.Button {
+	return auth.Button{Label: d.Label(), Href: "/admin/auth/dev"}
+}
+func (devSignIn) Routes(mux *http.ServeMux, done auth.Completer) {
+	mux.HandleFunc("GET /admin/auth/dev", func(w http.ResponseWriter, r *http.Request) {
+		if err := done.Complete(w, r, devOwner, ""); err != nil {
+			http.Redirect(w, r, "/admin/login?error=Sign-in+failed", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, "/admin/", http.StatusFound)
+	})
 }
 
 // probe exits 0 when both listeners answer /healthz (distroless has no curl).

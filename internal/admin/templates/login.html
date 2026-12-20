@@ -1,5 +1,6 @@
 {{define "content"}}<section class="login">
 <h1>Sign in</h1>
-<p class="muted">Admin access goes through your sign-in service.</p>
-<p><a class="btn primary big" href="/admin/auth/start">Sign in</a></p>
+{{if .SetupOpen}}<p class="muted">This site has no admin yet.</p>
+<p><a class="btn primary big" href="/admin/setup">Set up this site</a></p>
+{{else}}{{template "buttons" .}}{{end}}
 </section>{{end}}

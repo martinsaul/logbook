@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/martinsaul/logbook/internal/auth"
+	"github.com/martinsaul/logbook/internal/store"
 )
 
-// clearEnv unsets every sign-in/token variable, current and deprecated, and
+// clearEnv unsets every sign-in/token/auth variable, current and deprecated, and
 // any per-build defaults, for the test.
 func clearEnv(t *testing.T) {
 	t.Helper()
@@ -15,7 +19,8 @@ func clearEnv(t *testing.T) {
 		"LOGBOOK_SIGNIN_ORIGIN", "LOGBOOK_SIGNIN_CLIENT", "LOGBOOK_SIGNIN_REDIRECT", "LOGBOOK_SIGNIN_EXCHANGE_URL",
 		"LOGBOOK_SIGNIN_CALLER_SECRET_FILE", "LOGBOOK_TOKEN_JWKS", "LOGBOOK_SIGNIN_JWK", "LOGBOOK_SIGNIN_KID",
 		"LOGBOOK_TOKEN_ISSUER", "LOGBOOK_TOKEN_TENANT", "LOGBOOK_SIGNIN_TOKEN_TYPE", "LOGBOOK_ADMIN_SUB", "LOGBOOK_DEV_SIGNIN",
-		"LOGBOOK_OLD_EXCHANGE_BASE", "LOGBOOK_OLD_JWKS",
+		"LOGBOOK_OLD_EXCHANGE_BASE", "LOGBOOK_OLD_JWKS", "LOGBOOK_AUTH_PROVIDERS", "LOGBOOK_ADMIN_URL",
+		"LOGBOOK_PASSKEY_ORIGIN", "LOGBOOK_PASSKEY_RP_ID", "LOGBOOK_SETUP_CODE_FILE",
 	}
 	for _, olds := range legacyEnv {
 		for _, l := range olds {
@@ -112,24 +117,92 @@ func TestSignInDefaults(t *testing.T) {
 	}
 }
 
-// With nothing configured, startup refuses and names what to set.
-func TestNewSignInNamesMissingVars(t *testing.T) {
+func openStore(t *testing.T) (*store.Store, string) {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	return st, dir
+}
+
+func providerNames(g *auth.Gate) string {
+	var n []string
+	for _, p := range g.Providers() {
+		n = append(n, p.Name())
+	}
+	return strings.Join(n, ",")
+}
+
+// The default provider is passkey; it needs the admin origin, and says so.
+func TestNewAuthDefaultsToPasskey(t *testing.T) {
 	clearEnv(t)
-	_, _, err := newSignIn(":8081")
+	st, dir := openStore(t)
+	ctx := context.Background()
+	if _, _, err := newAuth(ctx, st, ":8081", dir, "Logbook"); err == nil || !strings.Contains(err.Error(), "LOGBOOK_ADMIN_URL") {
+		t.Fatalf("passkey without an origin: %v", err)
+	}
+	t.Setenv("LOGBOOK_ADMIN_URL", "https://blog-admin.example.com/")
+	g, origin, err := newAuth(ctx, st, ":8081", dir, "Logbook")
+	if err != nil || providerNames(g) != "passkey" || origin != "" {
+		t.Fatalf("providers %q origin %q err %v", providerNames(g), origin, err)
+	}
+	// No admin yet: a setup code file in the data dir.
+	if g.Setup() == nil || g.Setup().Path() != filepath.Join(dir, "setup-code.txt") {
+		t.Fatal("no setup code on first run")
+	}
+}
+
+// Only an enabled provider's config is required: exchange's missing settings
+// are named only when it is enabled. Unknown names stop startup.
+func TestNewAuthProviders(t *testing.T) {
+	clearEnv(t)
+	st, dir := openStore(t)
+	ctx := context.Background()
+	t.Setenv("LOGBOOK_AUTH_PROVIDERS", "exchange")
+	_, _, err := newAuth(ctx, st, ":8081", dir, "")
 	if err == nil {
-		t.Fatal("unconfigured sign-in accepted")
+		t.Fatal("unconfigured exchange accepted")
 	}
 	for _, want := range []string{"LOGBOOK_SIGNIN_ORIGIN", "LOGBOOK_SIGNIN_REDIRECT", "LOGBOOK_SIGNIN_EXCHANGE_URL", "LOGBOOK_SIGNIN_JWK", "LOGBOOK_SIGNIN_KID", "LOGBOOK_TOKEN_ISSUER"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error doesn't mention %s: %v", want, err)
 		}
 	}
+	t.Setenv("LOGBOOK_AUTH_PROVIDERS", "passkey,ldap")
+	t.Setenv("LOGBOOK_ADMIN_URL", "https://blog-admin.example.com")
+	if _, _, err := newAuth(ctx, st, ":8081", dir, ""); err == nil || !strings.Contains(err.Error(), `"ldap"`) {
+		t.Fatalf("unknown provider: %v", err)
+	}
+}
+
+// LOGBOOK_ADMIN_SUB pins the exchange owner: no setup code is generated.
+func TestNewAuthLegacyAdminSubSkipsSetup(t *testing.T) {
+	clearEnv(t)
+	st, dir := openStore(t)
+	t.Setenv("LOGBOOK_ADMIN_URL", "https://blog-admin.example.com")
+	t.Setenv("LOGBOOK_ADMIN_SUB", "owner-sub")
+	g, _, err := newAuth(context.Background(), st, ":8081", dir, "")
+	if err != nil || g.Setup() != nil {
+		t.Fatalf("setup with a pinned sub: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "setup-code.txt")); !os.IsNotExist(err) {
+		t.Fatal("setup code written with a pinned sub")
+	}
+}
+
+func TestNewAuthDevSignIn(t *testing.T) {
+	clearEnv(t)
+	st, dir := openStore(t)
 	t.Setenv("LOGBOOK_DEV_SIGNIN", "1")
-	if _, _, err := newSignIn(":8081"); err == nil {
+	if _, _, err := newAuth(context.Background(), st, ":8081", dir, ""); err == nil {
 		t.Fatal("dev sign-in on a non-loopback listener accepted")
 	}
-	if _, _, err := newSignIn("127.0.0.1:8081"); err != nil {
-		t.Fatalf("dev sign-in on loopback: %v", err)
+	g, _, err := newAuth(context.Background(), st, "127.0.0.1:8081", dir, "")
+	if err != nil || providerNames(g) != "dev" || g.Setup() != nil {
+		t.Fatalf("dev sign-in on loopback: %q %v", providerNames(g), err)
 	}
 }
 
@@ -155,5 +228,28 @@ func TestLoadLinter(t *testing.T) {
 func TestSplitList(t *testing.T) {
 	if got := strings.Join(splitList(" Ada, ,Brook,"), "|"); got != "Ada|Brook" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestAnalyticsConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LOGBOOK_ANALYTICS_KEY_FILE", filepath.Join(dir, "missing"))
+	t.Setenv("LOGBOOK_ANALYTICS_RETENTION_DAYS", "")
+	if key, days := analyticsConfig(); key != nil || days != 0 {
+		t.Fatalf("missing key: %x %d", key, days)
+	}
+	bad := filepath.Join(dir, "bad")
+	os.WriteFile(bad, []byte("not hex"), 0o600)
+	t.Setenv("LOGBOOK_ANALYTICS_KEY_FILE", bad)
+	t.Setenv("LOGBOOK_ANALYTICS_RETENTION_DAYS", "soon")
+	if key, days := analyticsConfig(); key != nil || days != 0 {
+		t.Fatalf("bad key or retention: %x %d", key, days)
+	}
+	good := filepath.Join(dir, "good")
+	os.WriteFile(good, []byte(strings.Repeat("ab", 32)+"\n"), 0o600)
+	t.Setenv("LOGBOOK_ANALYTICS_KEY_FILE", good)
+	t.Setenv("LOGBOOK_ANALYTICS_RETENTION_DAYS", "90")
+	if key, days := analyticsConfig(); len(key) != 32 || days != 90 {
+		t.Fatalf("good: %x %d", key, days)
 	}
 }

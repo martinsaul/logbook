@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,7 +30,10 @@ type analyticsPage struct {
 	Ranges      []string
 	From, To    string
 	Views       int
-	Uniques     int
+	Uniques     int // daily uniques (in-memory hash), summed over the range
+	Visitors    int // distinct identified visitors in the range
+	Returning   int // of those, seen on an earlier day before their last visit in the range
+	Identifies  bool
 	BotHits     int
 	FeedFetches int
 	FeedDirect  int // average distinct direct feed readers per day
@@ -37,6 +41,8 @@ type analyticsPage struct {
 	FeedSubs    int // FeedDirect + the aggregators' reported subscribers
 	Chart       chart
 	TopPosts    []postRow
+	VisitorDays []visitorDayRow
+	AllPosts    []postRow // all time: views, unique and returning visitors
 	TopPages    []store.AnalyticsPath
 	TopFeeds    []store.AnalyticsPath
 	Referrers   []store.AnalyticsSource
@@ -48,6 +54,12 @@ type postRow struct {
 	ID          int64
 	Views       int
 	Uniques     int
+	Returning   int
+}
+
+type visitorDayRow struct {
+	Day                      string
+	Views, Unique, Returning int
 }
 
 type chart struct {
@@ -125,6 +137,10 @@ func (s *Server) fillAnalytics(ctx context.Context, d *analyticsPage, now time.T
 		d.FeedSubs += a.Subscribers
 	}
 	d.Chart = buildChart(byDay, now, days)
+	d.Identifies = s.opts.Analytics
+	if err := s.fillVisitors(ctx, d, byDay); err != nil {
+		return err
+	}
 
 	posts, err := s.st.AnalyticsTopPaths(ctx, d.From, d.To, store.PathFilter{Kind: "page", Posts: true}, 20)
 	if err != nil {
@@ -158,6 +174,58 @@ func (s *Server) fillAnalytics(ctx context.Context, d *analyticsPage, now time.T
 	}
 	d.UTM, err = s.st.AnalyticsTopSources(ctx, d.From, d.To, "utm", 10)
 	return err
+}
+
+// fillVisitors adds unique and returning visitors for the range and per day,
+// and the all-time per-post table.
+func (s *Server) fillVisitors(ctx context.Context, d *analyticsPage, byDay map[string]store.AnalyticsDay) error {
+	tot, err := s.st.VisitorTotals(ctx, d.From, d.To)
+	if err != nil {
+		return err
+	}
+	d.Visitors, d.Returning = tot.Unique, tot.Returning
+	vdays, err := s.st.VisitorDays(ctx, d.From, d.To)
+	if err != nil {
+		return err
+	}
+	for _, v := range vdays {
+		d.VisitorDays = append(d.VisitorDays, visitorDayRow{Day: v.Day, Views: byDay[v.Day].Views, Unique: v.Unique, Returning: v.Returning})
+	}
+	pv, err := s.st.AllPostVisitors(ctx)
+	if err != nil {
+		return err
+	}
+	views, err := s.st.AnalyticsTopPaths(ctx, "0000-01-01", d.To, store.PathFilter{Kind: "page", Posts: true}, 100000)
+	if err != nil {
+		return err
+	}
+	if len(pv) == 0 && len(views) == 0 {
+		return nil
+	}
+	byPath := map[string]int{}
+	for _, p := range views {
+		byPath[p.Path] = p.Views
+	}
+	all, err := s.st.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range all {
+		path := "/p/" + p.Slug
+		v := pv[p.ID]
+		if byPath[path] == 0 && v.Unique == 0 {
+			continue
+		}
+		d.AllPosts = append(d.AllPosts, postRow{Title: p.Title, Path: path, ID: p.ID, Views: byPath[path], Uniques: v.Unique, Returning: v.Returning})
+	}
+	sort.SliceStable(d.AllPosts, func(i, j int) bool {
+		a, b := d.AllPosts[i], d.AllPosts[j]
+		if a.Views != b.Views {
+			return a.Views > b.Views
+		}
+		return a.Uniques > b.Uniques
+	})
+	return nil
 }
 
 // buildChart lays out one bar per day (views, with uniques inside it),
@@ -203,8 +271,14 @@ func thousands(n int) string {
 	return s
 }
 
-// postStats are a post's last-30-day numbers for its edit page.
-type postStats struct{ Views, Uniques int }
+// postStats are a post's numbers for its edit page: last-30-day views and
+// daily uniques, and all-time unique and returning visitors.
+type postStats struct {
+	Views, Uniques int
+	Visitors       int
+	Returning      int
+	ShowVisitors   bool
+}
 
 func (s *Server) postStats(ctx context.Context, p *store.Post) *postStats {
 	if p == nil || p.ID == 0 || p.Status != store.StatusPublished {
@@ -216,5 +290,13 @@ func (s *Server) postStats(ctx context.Context, p *store.Post) *postStats {
 		slog.Error("post stats", "err", err)
 		return nil
 	}
-	return &postStats{Views: v, Uniques: u}
+	ps := &postStats{Views: v, Uniques: u}
+	pv, err := s.st.PostVisitorTotals(ctx, p.ID)
+	if err != nil {
+		slog.Error("post stats", "err", err)
+		return ps
+	}
+	ps.Visitors, ps.Returning = pv.Unique, pv.Returning
+	ps.ShowVisitors = s.opts.Analytics || pv.Unique > 0
+	return ps
 }

@@ -93,3 +93,7 @@ table.list form{display:flex;gap:.35rem;margin:0}
 table.list td.num,table.list th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .post-stats{font-size:.85rem}
 .admin-foot{max-width:72rem;margin:0 auto;padding:1rem 1.5rem 2rem;border-top:1px solid var(--line)}
+.login form.setup{display:flex;flex-direction:column;gap:.75rem;text-align:left}
+.login form.setup input,.add-passkey input{display:block;width:100%;margin-top:.3rem;font:inherit;font-size:.95rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:.4rem;padding:.45rem .6rem}
+.login form.setup input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em}
+.add-passkey{max-width:20rem}

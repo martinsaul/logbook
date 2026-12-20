@@ -1,0 +1,10 @@
+{{define "content"}}<section class="login">
+<h1>Set up this site</h1>
+{{if .Claimed}}<p class="muted">Code accepted. Choose how you'll sign in: the first sign-in you complete in the next 10 minutes becomes this site's admin.</p>
+{{template "buttons" .}}
+{{else}}<p class="muted">Enter the one-time setup code. Logbook wrote it to <code>{{.SetupFile}}</code> when it started, readable only on the server; it is never logged. With Docker: <code>docker cp &lt;container&gt;:{{.SetupFile}} - | tar -xO</code></p>
+<form class="setup" method="post" action="/admin/setup">
+<label>Setup code<input name="code" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+<button class="btn primary">Continue</button>
+</form>{{end}}
+</section>{{end}}

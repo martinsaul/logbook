@@ -37,7 +37,7 @@ type rig struct {
 	lastNonce *string
 }
 
-func newRig(t *testing.T, adminSub string) *rig {
+func newRig(t *testing.T) *rig {
 	t.Helper()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	b64 := func(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
@@ -67,7 +67,7 @@ func newRig(t *testing.T, adminSub string) *rig {
 	os.WriteFile(secret, []byte("caller-secret\n"), 0o600)
 	z, err := NewSignInFlow(SignInConfig{Origin: "https://auth.example", ClientID: "logbook-admin",
 		RedirectURI: "https://blog.example/admin/auth/callback", ExchangeURL: tokensvc.URL + "/signin/exchange", CallerSecretFile: secret,
-		SigninJWK: jwk, SigninKID: r.kid, Issuer: testIssuer, Tenant: testTenant, TokenType: testTokenType, AdminSub: adminSub})
+		SigninJWK: jwk, SigninKID: r.kid, Issuer: testIssuer, Tenant: testTenant, TokenType: testTokenType})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +100,10 @@ func callback(t *testing.T, authorize string, extra url.Values) (url.Values, str
 	return cb, q.Get("state")
 }
 
+// Finish returns the verified sub; whether it is the admin is the Gate's
+// call (see gate_test.go), so any well-signed sub comes back.
 func TestSignInHappyPath(t *testing.T) {
-	r := newRig(t, "owner-sub")
+	r := newRig(t)
 	authz, state := r.start()
 	cb, _ := callback(t, authz, nil)
 	sub, err := r.z.Finish(context.Background(), cb, state)
@@ -125,28 +127,25 @@ func TestSignInHappyPath(t *testing.T) {
 
 func TestSignInRefusals(t *testing.T) {
 	cases := map[string]struct {
-		adminSub string
-		mutate   func(c jwt.MapClaims)
-		cb       url.Values
-		cookie   string
+		mutate func(c jwt.MapClaims)
+		cb     url.Values
+		cookie string
 	}{
-		"unbound admin":   {adminSub: ""},
-		"other sub":       {adminSub: "someone-else"},
-		"wrong aud":       {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["aud"] = "other-service" }},
-		"aud array":       {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["aud"] = []string{"logbook"} }},
-		"wrong azp":       {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["azp"] = "other-client" }},
-		"wrong nonce":     {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["nonce"] = "nope" }},
-		"no webauthn":     {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["amr"] = []string{"pwd"} }},
-		"other tenant":    {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["tnt"] = "other-tenant" }},
-		"long lifetime":   {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["exp"] = c["iat"].(int64) + 3600 }},
-		"expired":         {adminSub: "owner-sub", mutate: func(c jwt.MapClaims) { c["iat"], c["exp"] = int64(1), int64(61) }},
-		"wrong iss param": {adminSub: "owner-sub", cb: url.Values{"iss": {"https://evil.example"}}},
-		"error param":     {adminSub: "owner-sub", cb: url.Values{"error": {"access_denied"}}},
-		"cookie mismatch": {adminSub: "owner-sub", cookie: "other"},
+		"wrong aud":       {mutate: func(c jwt.MapClaims) { c["aud"] = "other-service" }},
+		"aud array":       {mutate: func(c jwt.MapClaims) { c["aud"] = []string{"logbook"} }},
+		"wrong azp":       {mutate: func(c jwt.MapClaims) { c["azp"] = "other-client" }},
+		"wrong nonce":     {mutate: func(c jwt.MapClaims) { c["nonce"] = "nope" }},
+		"no webauthn":     {mutate: func(c jwt.MapClaims) { c["amr"] = []string{"pwd"} }},
+		"other tenant":    {mutate: func(c jwt.MapClaims) { c["tnt"] = "other-tenant" }},
+		"long lifetime":   {mutate: func(c jwt.MapClaims) { c["exp"] = c["iat"].(int64) + 3600 }},
+		"expired":         {mutate: func(c jwt.MapClaims) { c["iat"], c["exp"] = int64(1), int64(61) }},
+		"wrong iss param": {cb: url.Values{"iss": {"https://evil.example"}}},
+		"error param":     {cb: url.Values{"error": {"access_denied"}}},
+		"cookie mismatch": {cookie: "other"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			r := newRig(t, c.adminSub)
+			r := newRig(t)
 			if c.mutate != nil {
 				base := r.claims
 				r.claims = func(n string) jwt.MapClaims { m := base(n); c.mutate(m); return m }
@@ -164,7 +163,7 @@ func TestSignInRefusals(t *testing.T) {
 }
 
 func TestSignInJTIReplay(t *testing.T) {
-	r := newRig(t, "owner-sub")
+	r := newRig(t)
 	base := r.claims
 	r.claims = func(n string) jwt.MapClaims { m := base(n); m["jti"] = "fixed"; return m }
 	for i, want := range []bool{true, false} {

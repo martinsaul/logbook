@@ -129,7 +129,7 @@ func lazyImages(b []byte, size ImageSize, found *[]Image) []byte {
 			}
 		}
 		*found = append(*found, img)
-		return []byte(fmt.Sprintf(`<img %s sizes="(max-width: 42rem) 100vw, 40rem" srcset="%s" src="%s"%s>`,
+		return []byte(fmt.Sprintf(`<img %s sizes="(max-width: 42rem) 100vw, (min-width: 80rem) 50vw, 40rem" srcset="%s" src="%s"%s>`,
 			attrs, strings.Join(set, ", "), img.Src(), rest))
 	})
 }

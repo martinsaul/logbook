@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,15 +29,9 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-// SignIn is the admin sign-in flow (the external sign-in service in production).
-type SignIn interface {
-	Start() (authorizeURL, state string)
-	Finish(ctx context.Context, q url.Values, cookieState string) (sub string, err error)
-}
-
 type Server struct {
 	st       *store.Store
-	signin   SignIn
+	gate     *auth.Gate // sign-in providers, the admin binding, first-run setup
 	sessions *auth.Sessions
 	imgDir   string
 	public   http.Handler // the public site, also reachable on the internal host
@@ -52,6 +47,7 @@ type Options struct {
 	SignInOrigin string  // the sign-in service origin, allowed as a form-action in the CSP
 	SourceURL    string  // the source-code link in the footer (AGPL-3.0 section 13)
 	Linter       *Linter // leak lint for the editor; nil = built-in rules only
+	Analytics    bool    // visitor identity is on (an analytics key is configured)
 }
 
 // Configure sets the site-wide admin options.
@@ -77,8 +73,13 @@ func (s *Server) SetSubscriberKeys(k *ident.SubscriberKeys) { s.subKeys = k }
 // Mount lets other packages (the agent API) add routes to the admin listener.
 func (s *Server) Mount(register func(*http.ServeMux)) { s.extra = append(s.extra, register) }
 
-func New(st *store.Store, signin SignIn, imgDir string, public http.Handler) *Server {
-	s := &Server{st: st, signin: signin, sessions: auth.NewSessions(), imgDir: imgDir, public: public}
+// New builds the admin. A nil gate has no sign-in providers and no setup
+// (tests create sessions directly).
+func New(st *store.Store, gate *auth.Gate, imgDir string, public http.Handler) *Server {
+	if gate == nil {
+		gate, _ = auth.NewGate(context.Background(), auth.GateConfig{Store: st})
+	}
+	s := &Server{st: st, gate: gate, sessions: gate.Sessions(), imgDir: imgDir, public: public}
 	funcs := template.FuncMap{
 		"owner":   s.ownerName,
 		"ownerID": func() string { return store.OwnerID },
@@ -103,7 +104,7 @@ func New(st *store.Store, signin SignIn, imgDir string, public http.Handler) *Se
 		},
 	}
 	pages := map[string]*template.Template{}
-	for _, name := range []string{"login", "dashboard", "edit", "revisions", "preview", "comments", "categories", "tags", "commenters", "subscribers", "agents"} {
+	for _, name := range []string{"login", "setup", "passkeys", "dashboard", "edit", "revisions", "preview", "comments", "categories", "tags", "commenters", "subscribers", "agents"} {
 		pages[name] = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	s.pages = pages
@@ -113,9 +114,16 @@ func New(st *store.Store, signin SignIn, imgDir string, public http.Handler) *Se
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin/login", s.login)
-	mux.HandleFunc("GET /admin/auth/start", s.authStart)
-	mux.HandleFunc("GET /admin/auth/callback", s.authCallback)
+	mux.HandleFunc("GET /admin/setup", s.setupPage)
+	mux.HandleFunc("POST /admin/setup", s.setupRedeem)
 	mux.Handle("GET /admin/static/", http.StripPrefix("/admin", http.FileServerFS(staticFS)))
+	for _, p := range s.gate.Providers() {
+		p.Routes(mux, s.gate)
+	}
+	if s.passkeysEnabled() {
+		mux.Handle("GET /admin/passkeys", s.authed(s.passkeys))
+		mux.Handle("POST /admin/passkeys/{id}", s.authed(s.removePasskey))
+	}
 
 	mux.Handle("POST /admin/logout", s.authed(s.logout))
 	mux.Handle("GET /admin/{$}", s.authed(s.dashboard))
@@ -152,12 +160,15 @@ func (s *Server) Handler() http.Handler {
 
 type ctxKey struct{}
 
-type sess struct{ sub, csrf string }
+type sess struct {
+	id   auth.Identity
+	csrf string
+}
 
 // authed requires a session, and a matching CSRF token on anything but GET.
 func (s *Server) authed(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sub, csrf, ok := s.sessions.Get(r)
+		id, csrf, ok := s.sessions.Get(r)
 		if !ok {
 			if r.Method == http.MethodGet {
 				http.Redirect(w, r, "/admin/login", http.StatusFound)
@@ -176,7 +187,7 @@ func (s *Server) authed(h http.HandlerFunc) http.Handler {
 				return
 			}
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess{sub, csrf})))
+		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess{id, csrf})))
 	})
 }
 
@@ -206,6 +217,14 @@ type page struct {
 	SubPending  int
 
 	PostStats *postStats // last 30 days, on a published post's edit page
+
+	Buttons    []auth.Button // sign-in (or, on the setup page, enrollment) choices
+	Scripts    []string      // static scripts those buttons need
+	SetupOpen  bool          // no admin yet: the login page offers setup
+	SetupFile  string        // where the setup code was written
+	Claimed    bool          // the setup code was accepted in this browser
+	PasskeyNav bool          // the passkey provider is enabled: show its page
+	Passkeys   []store.Passkey
 }
 
 type subscriberRow struct {
@@ -218,6 +237,7 @@ type subscriberRow struct {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
 	p.CSRF = current(r).csrf
 	p.SourceURL = s.opts.SourceURL
+	p.PasskeyNav = s.passkeysEnabled()
 	if p.Flash == "" {
 		p.Flash = r.URL.Query().Get("flash")
 	}
@@ -230,31 +250,110 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "login", page{Title: "Sign in", Error: r.URL.Query().Get("error")})
-}
-
-func (s *Server) authStart(w http.ResponseWriter, r *http.Request) {
-	u, state := s.signin.Start()
-	http.SetCookie(w, &http.Cookie{Name: auth.StateCookie, Value: state, Path: "/", HttpOnly: true,
-		Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 300}) // Lax: it must survive the top-level redirect back
-	http.Redirect(w, r, u, http.StatusFound)
-}
-
-func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
-	c, _ := r.Cookie(auth.StateCookie)
-	http.SetCookie(w, &http.Cookie{Name: auth.StateCookie, Value: "", Path: "/", HttpOnly: true, Secure: true, MaxAge: -1})
-	state := ""
-	if c != nil {
-		state = c.Value
+	p := page{Title: "Sign in", Error: r.URL.Query().Get("error"), SetupOpen: s.gate.Setup() != nil}
+	if !p.SetupOpen {
+		p.Buttons, p.Scripts = s.buttons(false)
 	}
-	sub, err := s.signin.Finish(r.Context(), r.URL.Query(), state)
-	if err != nil {
-		slog.Warn("admin sign-in failed", "err", err)
-		http.Redirect(w, r, "/admin/login?error=Sign-in+failed", http.StatusFound)
+	s.render(w, r, http.StatusOK, "login", p)
+}
+
+// buttons lists the enabled providers' sign-in (or enrollment) buttons and
+// the scripts they need.
+func (s *Server) buttons(enroll bool) ([]auth.Button, []string) {
+	var bs []auth.Button
+	var scripts []string
+	for _, p := range s.gate.Providers() {
+		b := p.Button(enroll)
+		bs = append(bs, b)
+		if b.Script != "" && !slices.Contains(scripts, b.Script) {
+			scripts = append(scripts, b.Script)
+		}
+	}
+	return bs, scripts
+}
+
+// setupPage is the first-run onboarding: enter the setup code, then pick a
+// provider; the first identity to complete becomes the admin. It 404s once
+// an admin exists.
+func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
+	setup := s.gate.Setup()
+	if setup == nil {
+		http.NotFound(w, r)
 		return
 	}
-	s.sessions.Create(w, sub)
-	http.Redirect(w, r, "/admin/", http.StatusFound)
+	p := page{Title: "Set up this site", SetupFile: setup.Path()}
+	if s.gate.Claim(r) != "" {
+		p.Claimed = true
+		p.Buttons, p.Scripts = s.buttons(true)
+	}
+	s.render(w, r, http.StatusOK, "setup", p)
+}
+
+func (s *Server) setupRedeem(w http.ResponseWriter, r *http.Request) {
+	setup := s.gate.Setup()
+	if setup == nil {
+		http.NotFound(w, r)
+		return
+	}
+	err := s.gate.Redeem(w, r.PostFormValue("code"))
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/admin/setup", http.StatusSeeOther)
+	case errors.Is(err, auth.ErrTooManyTries):
+		s.render(w, r, http.StatusTooManyRequests, "setup", page{Title: "Set up this site", SetupFile: setup.Path(),
+			Error: "Too many wrong codes. Wait ten minutes and try again."})
+	case errors.Is(err, auth.ErrSetupClosed):
+		http.NotFound(w, r)
+	default:
+		slog.Warn("admin: wrong setup code")
+		s.render(w, r, http.StatusBadRequest, "setup", page{Title: "Set up this site", SetupFile: setup.Path(),
+			Error: "That code doesn't match."})
+	}
+}
+
+// passkeysEnabled reports whether the built-in passkey provider is on.
+func (s *Server) passkeysEnabled() bool {
+	for _, p := range s.gate.Providers() {
+		if p.Name() == "passkey" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) passkeys(w http.ResponseWriter, r *http.Request) {
+	pks, err := s.st.Passkeys(r.Context(), "")
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	b, _ := s.buttons(true)
+	var add []auth.Button
+	for _, x := range b {
+		if strings.HasPrefix(x.Href, "/admin/passkey/") {
+			add = append(add, x)
+		}
+	}
+	s.render(w, r, http.StatusOK, "passkeys", page{Title: "Passkeys", Passkeys: pks, Buttons: add,
+		Scripts: []string{"/admin/static/passkey.js"}, Error: r.URL.Query().Get("error")})
+}
+
+func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch err := s.st.DeletePasskey(r.Context(), id); {
+	case errors.Is(err, store.ErrNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrLastPasskey):
+		http.Redirect(w, r, "/admin/passkeys?error="+url.QueryEscape("That's your last passkey: add another before removing it."), http.StatusSeeOther)
+	case err != nil:
+		s.fail(w, err)
+	default:
+		http.Redirect(w, r, "/admin/passkeys?flash=Removed", http.StatusSeeOther)
+	}
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
