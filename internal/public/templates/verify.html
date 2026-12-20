@@ -1,0 +1,20 @@
+{{define "content"}}<section class="comments step">
+{{if .Expired}}<h1 class="listing">This code has expired</h1>
+<p>{{with .Error}}{{.}} {{end}}Codes and links work once, for 10 minutes. {{with .Post}}Go back to <a href="/p/{{.Slug}}">{{.Title}}</a> and send your comment again.{{else}}Go back to the post and send your comment again.{{end}}</p>
+{{else if .LinkTok}}<h1 class="listing">Confirm your comment</h1>
+{{with .Post}}<p>On <a href="/p/{{.Slug}}">{{.Title}}</a>:</p>{{end}}
+{{with .Draft}}<blockquote class="text">{{.}}</blockquote>{{end}}
+{{with .Error}}<p class="notice bad">{{.}}</p>{{end}}
+<form method="post" action="/comments/verify/{{.VerifyID}}" class="comment-form">
+<input type="hidden" name="k" value="{{.LinkTok}}">
+<button>Post my comment</button>
+</form>
+{{else}}<h1 class="listing">Check your email</h1>
+<p>If the address you gave can receive mail, we've sent it a 6-digit code and a link. Enter the code here, or open the link. Both work once, for 10 minutes. If nothing arrives, check your spam folder, or wait 15 minutes and try again.</p>
+{{with .Error}}<p class="notice bad">{{.}}</p>{{end}}
+<form method="post" action="/comments/verify/{{.VerifyID}}" class="comment-form">
+<label>Code<input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" required autofocus></label>
+<button>Verify and post</button>
+</form>
+{{end}}
+</section>{{end}}

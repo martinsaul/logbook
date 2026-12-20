@@ -1,0 +1,5 @@
+/data/
+/logbook
+*.db
+*.db-*
+/editor/node_modules/

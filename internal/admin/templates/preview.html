@@ -1,0 +1,3 @@
+{{define "content"}}{{with .Post}}<p class="flash">Preview. {{label .Status}}, not necessarily public.</p>
+<article class="post narrow"><header><h1>{{.Title}}</h1><p class="muted">{{.AuthorName}}{{if .EditedBy}} &middot; edited by {{owner}}{{end}}</p></header>
+<div class="prose">{{md .Body}}</div></article>{{end}}{{end}}

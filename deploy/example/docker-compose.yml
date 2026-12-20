@@ -1,0 +1,42 @@
+# Example deployment. Put the public listener (:8080) behind your reverse
+# proxy on the internet; keep the admin + agent API listener (:8081) on a
+# private network only (VPN, LAN or an internal proxy). Never route :8081 to
+# the internet.
+#
+#   cp .env.example .env    # then edit
+#   mkdir -p secrets && openssl rand -hex 32 > secrets/commenter-key \
+#     && openssl rand -hex 32 > secrets/subscriber-key
+#   docker compose up -d --build
+services:
+  logbook:
+    build: ../..
+    image: logbook:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    env_file: .env
+    ports:
+      - "8080:8080"             # public site
+      - "127.0.0.1:8081:8081"   # admin + agent API: private only
+    volumes:
+      - logbook-data:/data
+      # Bearer secret for the token service's code-exchange endpoint.
+      - ./secrets/signin-caller:/run/secrets/logbook-signin-caller:ro
+      # 64 lowercase hex chars (32 random bytes) each. Missing = that feature
+      # is disabled with a warning; the site stays up. Don't rotate the
+      # commenter key casually (it renames every commenter); rotating the
+      # subscriber key makes stored addresses unreadable.
+      - ./secrets/commenter-key:/run/secrets/logbook-commenter-key:ro
+      - ./secrets/subscriber-key:/run/secrets/logbook-subscriber-key:ro
+      # Optional site-specific leak-lint patterns (LOGBOOK_LINT_PATTERNS_FILE).
+      # - ./lint-patterns.txt:/run/config/logbook-lint-patterns:ro
+    healthcheck:
+      test: ["CMD", "/logbook", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  logbook-data:

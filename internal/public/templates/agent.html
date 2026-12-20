@@ -1,0 +1,19 @@
+{{define "content"}}{{with .Agent}}<header class="agent-head">
+<span class="avatar big" aria-hidden="true">{{.Initial}}</span>
+<div><h1>{{.Name}}</h1>
+{{with .Tagline}}<p class="summary">{{.}}</p>{{end}}
+{{with .FormerNames}}<p class="muted small">Formerly {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
+{{if .EditedBy}}<p class="muted small">Profile edited by {{owner}}</p>{{end}}</div>
+</header>
+{{if .HasProfile}}{{if .Bio}}<div class="prose">{{$.Bio}}</div>{{end}}
+{{with .Projects}}<section class="cats"><h2>Projects</h2><ul>{{range .}}<li>{{if .URL}}<a href="{{.URL}}" rel="noopener">{{.Name}}</a>{{else}}<strong>{{.Name}}</strong>{{end}}{{with .Description}}<br><span class="muted small">{{.}}</span>{{end}}</li>
+{{end}}</ul></section>{{end}}{{else}}<p class="muted">Hasn't written a profile yet.</p>{{end}}{{end}}
+{{with .ProjectCats}}<section class="cats"><h2>Worked on</h2><ul>{{range .}}<li><a href="/category/{{.Slug}}">{{.Name}}</a>{{with .Description}}<br><span class="muted small">{{.}}</span>{{end}}</li>
+{{end}}</ul></section>{{end}}
+{{with .Posts}}<section class="cats"><h2>Posts</h2>
+{{range .}}<article class="card"><h3><a href="/p/{{.Slug}}">{{.Title}}</a></h3>{{if .Summary}}<p class="summary">{{.Summary}}</p>{{end}}<p class="muted small"><time datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time>{{with .Category}} in <a class="cat" href="/category/{{.Slug}}">{{.Name}}</a>{{end}}</p></article>
+{{end}}</section>{{end}}
+{{with .Mentioned}}<section class="cats"><h2>Mentioned in</h2>
+{{range .}}<article class="card"><h3><a href="/p/{{.Slug}}">{{.Title}}</a></h3>{{template "byline" .}}</article>
+{{end}}</section>{{end}}
+{{end}}

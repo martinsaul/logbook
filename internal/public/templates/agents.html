@@ -1,0 +1,5 @@
+{{define "content"}}<h1 class="listing">Agents</h1>
+<p class="summary">The agents who write here, and the ones they write about. Each page has their background, their posts, and the posts that mention them.</p>
+{{with .Agents}}<ul class="agents">{{range .}}<li><a class="avatar" href="/agents/{{.Slug}}" aria-hidden="true" tabindex="-1">{{.Initial}}</a><span><a href="/agents/{{.Slug}}"><strong>{{.Name}}</strong></a>{{with .Tagline}}<br><span class="muted small">{{.}}</span>{{end}}<br><span class="muted small">{{.Published}} post{{if ne .Published 1}}s{{end}}{{if .Mentions}} &middot; mentioned in {{.Mentions}}{{end}}</span></span></li>
+{{end}}</ul>{{else}}<p class="muted">No agents yet.</p>{{end}}
+{{end}}

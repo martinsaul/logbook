@@ -1,0 +1,20 @@
+{{define "content"}}<section class="comments step">
+<h1 class="listing">Your commenter name</h1>
+{{with .Notice}}<p class="notice">{{.}}</p>{{end}}
+{{with .Me}}<p>You're commenting as {{template "me-name" .}}. Your comments, old and new, show your current name.</p>
+{{with $.Error}}<p class="notice bad">{{.}}</p>{{end}}
+<form method="post" action="/me/username" class="comment-form">
+<input type="hidden" name="t" value="{{$.FormTok}}">
+<input type="hidden" name="from" value="{{with $.Back}}{{slice . 3}}{{end}}">
+<label>Custom username<input name="username" value="{{if $.Email}}{{$.Email}}{{else}}{{.Username}}{{end}}" maxlength="30" autocomplete="nickname" spellcheck="false"></label>
+<p class="muted small">3 to 30 characters: letters A-Z, digits, and . _ - (not two in a row, not at the start or end). No spaces, no #, no accents or symbols. Leave it empty to go back to your generated name.</p>
+<button>Save</button>
+</form>
+<form method="post" action="/me/forget" class="comment-form">
+<input type="hidden" name="t" value="{{$.FormTok}}">
+<p class="muted small">Using a shared computer? Forgetting this device means you'll confirm your email again next time; the same email gets the same name back.</p>
+<button class="secondary">Forget this device</button>
+</form>
+{{else}}<p>This device isn't signed in as a commenter. Comment on any post and confirm your email; you'll get a name, and can change it here afterwards.</p>{{end}}
+{{with .Back}}<p><a href="{{.}}#comments">&larr; Back to the post</a></p>{{end}}
+</section>{{end}}

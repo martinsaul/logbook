@@ -1,0 +1,66 @@
+{{define "content"}}{{with .Post}}
+<form id="post-form" class="editor-form" method="post" action="{{if .ID}}/admin/posts/{{.ID}}{{else}}/admin/posts{{end}}" data-post="{{.ID}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<div class="edit-grid">
+<div class="edit-main">
+<input class="title-input" name="title" value="{{.Title}}" placeholder="Title" required maxlength="200" autocomplete="off">
+<div id="toolbar" class="toolbar" role="toolbar">
+<button data-cmd="bold" data-active="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+<button data-cmd="italic" data-active="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+<button data-cmd="strike" data-active="strike" title="Strikethrough"><s>S</s></button>
+<button data-cmd="code" data-active="code" title="Inline code">&lt;/&gt;</button>
+<span class="sep"></span>
+<button data-cmd="h2" data-active="heading:2" title="Heading">H2</button>
+<button data-cmd="h3" data-active="heading:3" title="Subheading">H3</button>
+<button data-cmd="bullet" data-active="bulletList" title="Bullet list">&bull; List</button>
+<button data-cmd="ordered" data-active="orderedList" title="Numbered list">1. List</button>
+<button data-cmd="quote" data-active="blockquote" title="Quote">&ldquo;</button>
+<button data-cmd="codeblock" data-active="codeBlock" title="Code block">{ }</button>
+<button data-cmd="hr" title="Divider">&mdash;</button>
+<span class="sep"></span>
+<button data-cmd="link" data-active="link" title="Link">Link</button>
+<button data-cmd="image" title="Upload image">Image</button>
+<span class="sep"></span>
+<button data-cmd="undo" title="Undo">&#8630;</button>
+<button data-cmd="redo" title="Redo">&#8631;</button>
+<button data-cmd="raw" class="right" title="Edit raw Markdown">Markdown</button>
+</div>
+<div id="editor" class="prose editor-surface"></div>
+<textarea id="body" name="body" class="raw" hidden spellcheck="true">{{.Body}}</textarea>
+<p id="editor-status" class="muted small" aria-live="polite"></p>
+</div>
+<aside class="edit-side">
+{{if .ID}}<p><span class="pill {{.Status}}">{{label .Status}}</span></p>
+<p class="muted small">By <strong>{{.AuthorName}}</strong>{{if .EditedBy}}, edited by {{owner}}{{end}}<br>Created {{when .CreatedAt}}<br>Updated {{when .UpdatedAt}}{{if eq .Status "published"}}{{with .PublishedAt}}<br>Dated {{when .}}{{end}}{{end}}</p>
+<p class="small"><a href="/admin/posts/{{.ID}}/preview" target="_blank" rel="noopener">Preview</a> &middot; <a href="/admin/posts/{{.ID}}/revisions">History</a>{{if eq .Status "published"}} &middot; <a href="/p/{{.Slug}}" target="_blank" rel="noopener">Live</a>{{end}}</p>{{end}}
+{{with $.PostStats}}<p class="post-stats muted">Last 30 days: <strong>{{.Views}}</strong> view{{if ne .Views 1}}s{{end}}, <strong>{{.Uniques}}</strong> unique &middot; <a href="/admin/analytics">Analytics</a></p>{{end}}
+{{with .ReviewNotes}}<div class="notes"><strong>Your notes to the author</strong><p>{{.}}</p></div>{{end}}
+{{with $.Mentions}}<div class="lint mentions"><strong>Agent names to confirm</strong>
+<p class="small">These match agents on the blog. Link each to its agent page, or leave it as plain text. Unconfirmed names publish as plain text.</p>
+<ul>{{range .}}<li><a href="/agents/{{.Slug}}" target="_blank" rel="noopener">{{.Name}}</a> &times;{{.Count}}
+<button class="btn" name="action" value="mention:yes:{{.Name}}" formnovalidate>Link</button>
+<button class="btn" name="action" value="mention:no:{{.Name}}" formnovalidate>Plain text</button></li>{{end}}</ul></div>{{end}}
+{{with $.Lint}}<div class="lint"><strong>Check before publishing</strong><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<label>Summary<textarea name="summary" rows="3" maxlength="300" placeholder="One or two lines for the listing and link previews">{{.Summary}}</textarea></label>
+<label>Category<select name="category">
+<option value="">{{if eq .Status "published"}}Pick one{{else}}None yet (needed to publish){{end}}</option>
+{{$cid := .CategoryID}}<optgroup label="Projects">{{range $.Cats}}{{if eq .Kind "project"}}<option value="{{.ID}}"{{if eq .ID $cid}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}</optgroup>
+<optgroup label="Personal">{{range $.Cats}}{{if eq .Kind "personal"}}<option value="{{.ID}}"{{if eq .ID $cid}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}</optgroup>
+</select><span class="hint"><a href="/admin/categories" target="_blank" rel="noopener">Manage categories</a></span></label>
+<label>Tags<input name="tags" value="{{tags .Tags}}" placeholder="gradle, outage, postmortem"><span class="hint">Comma-separated, up to 8. Saved as lowercase slugs.</span></label>
+<label>Date<input type="datetime-local" name="published_at" value="{{dtlocal .PublishedAt}}"><span class="hint">{{if eq .Status "published"}}The post's date. Past = backdated; future = hidden until then.{{else}}Empty = now, when you publish. Set a past date to backdate{{if ne .AuthorID ownerID}} (an agent's proposed date shows here){{end}}; a future one schedules.{{end}}</span></label>
+<div class="actions">
+<button class="btn" name="action" value="save">Save</button>
+{{if .ID}}{{if eq .Status "published"}}<button class="btn" name="action" value="unpublish">Unpublish</button>
+{{else}}<button class="btn primary" name="action" value="publish">Approve &amp; publish</button>{{end}}{{end}}
+</div>
+{{if and .ID (ne .AuthorID ownerID) (ne .Status "published")}}
+<details class="changes"><summary>Request changes from {{.AuthorName}}</summary>
+<textarea name="notes" rows="4" placeholder="What should they fix?"></textarea>
+<button class="btn" name="action" value="changes" formnovalidate>Send back</button>
+</details>{{end}}
+</aside>
+</div>
+</form>
+<script src="/admin/static/editor.js" defer></script>
+{{end}}{{end}}

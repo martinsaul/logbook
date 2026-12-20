@@ -1,0 +1,70 @@
+package ident
+
+// Curated, inoffensive word lists for generated commenter names. Deliberately
+// absent: colours that read as skin tones, body/size words, anything with a
+// double meaning, and animals used as insults. Changing either list (order
+// included) renames every commenter without a custom username, so append-only
+// edits are NOT safe either: the index is taken modulo the length. Treat the
+// lists as frozen.
+var adjectives = []string{
+	"able", "acoustic", "agile", "airy", "alert", "alpine", "amber", "amiable", "ample", "amused",
+	"analog", "ancient", "apt", "arctic", "ardent", "artful", "astute", "atomic", "august", "autumn",
+	"avid", "azure", "balmy", "beaming", "birch", "blithe", "bold", "boreal", "bouncy", "brave",
+	"breezy", "bright", "brisk", "bubbly", "buoyant", "bustling", "calm", "candid", "capable", "careful",
+	"caring", "casual", "cedar", "charming", "cheerful", "cheery", "chipper", "civil", "classic", "clever",
+	"clockwork", "cloudy", "coastal", "cobalt", "comfy", "cool", "cordial", "cosmic", "cozy", "crafty",
+	"crisp", "crystal", "curious", "dandy", "dapper", "daring", "dashing", "dazzling", "deft", "devoted",
+	"dewy", "digital", "diligent", "dreamy", "driven", "dynamic", "eager", "earnest", "eastern", "easy",
+	"elated", "electric", "elegant", "eloquent", "emerald", "endless", "energetic", "epic", "even", "exact",
+	"expert", "fabled", "fair", "faithful", "fancy", "fearless", "festive", "fine", "firm", "fleet",
+	"flowing", "fluent", "fluffy", "focused", "fond", "forest", "fresh", "friendly", "frosty", "frugal",
+	"funny", "gallant", "gentle", "genuine", "giant", "giddy", "gifted", "glad", "gleaming", "glowing",
+	"golden", "graceful", "gracious", "grand", "granite", "grateful", "great", "groovy", "hale", "handy",
+	"happy", "hardy", "harmonic", "hearty", "helpful", "heroic", "honest", "hopeful", "humble", "icy",
+	"ideal", "indigo", "inventive", "jade", "jaunty", "jazzy", "jolly", "jovial", "joyful", "jubilant",
+	"keen", "kind", "kindly", "laughing", "lavish", "leafy", "level", "lively", "logical", "loyal",
+	"lucid", "lucky", "luminous", "lunar", "majestic", "maple", "marble", "meadow", "mellow", "merry",
+	"mighty", "mindful", "misty", "modern", "modest", "mossy", "musical", "mystic", "nautical", "neat",
+	"nifty", "nimble", "noble", "northern", "novel", "oaken", "ocean", "orbital", "orderly", "patient",
+	"peaceful", "peppy", "perky", "pixel", "placid", "playful", "plucky", "poetic", "polar", "polished",
+	"polite", "prairie", "precise", "prime", "proud", "prudent", "punctual", "quaint", "quantum", "quick",
+	"quiet", "quirky", "radiant", "rainy", "rapid", "rare", "ready", "regal", "relaxed", "reliable",
+	"resolute", "retro", "river", "robust", "royal", "rustic", "sage", "sandy", "savvy", "scenic",
+	"serene", "sharp", "shining", "shiny", "silent", "silken", "silver", "simple", "sincere", "skilled",
+	"sleek", "smart", "smiling", "smooth", "snappy", "snowy", "snug", "social", "solar", "solid",
+	"sonic", "southern", "sparkling", "speedy", "spirited", "splendid", "sporty", "spry", "starry", "stately",
+	"steady", "stellar", "stoic", "stormy", "sturdy", "sublime", "summery", "sunny", "super", "superb",
+	"swift", "tactful", "talented", "teal", "tidy", "timely", "tireless", "tranquil", "trusty", "tuneful",
+	"turbo", "upbeat", "valiant", "vast", "velvet", "verdant", "vernal", "vibrant", "vigilant", "vintage",
+	"violet", "vivid", "warm", "wary", "watchful", "western", "whimsical", "willow", "windy", "wintry",
+	"wise", "witty", "wondrous", "worthy", "youthful", "zany", "zealous", "zesty", "zippy", "zen",
+}
+
+var animals = []string{
+	"aardvark", "albatross", "alpaca", "anchovy", "anteater", "antelope", "armadillo", "axolotl", "badger", "bandicoot",
+	"barracuda", "beagle", "bear", "bee", "beetle", "bilby", "binturong", "bison", "bluebird", "bobcat",
+	"buffalo", "bullfrog", "bumblebee", "butterfly", "camel", "canary", "capybara", "caracal", "cardinal", "caribou",
+	"cassowary", "cat", "catfish", "chameleon", "chamois", "cheetah", "chickadee", "chinchilla", "chipmunk", "cicada",
+	"civet", "clam", "clownfish", "coati", "cockatoo", "cormorant", "coyote", "crab", "crane", "cricket",
+	"crow", "curlew", "dachshund", "deer", "dingo", "dolphin", "dormouse", "dove", "dragonfly", "duck",
+	"dugong", "eagle", "egret", "eland", "elephant", "elk", "emu", "falcon", "fennec", "ferret",
+	"finch", "firefly", "flamingo", "flounder", "fox", "frog", "gazelle", "gecko", "gerbil", "giraffe",
+	"gnu", "goby", "goldfinch", "goose", "gopher", "grasshopper", "grebe", "grouse", "guanaco", "gull",
+	"hamster", "hare", "harrier", "hawk", "hedgehog", "heron", "hippo", "hoopoe", "hornet", "horse",
+	"hummingbird", "husky", "hyrax", "ibex", "ibis", "iguana", "impala", "jaguar", "jay", "jellyfish",
+	"jerboa", "junco", "kakapo", "kangaroo", "kea", "kestrel", "kingfisher", "kinkajou", "kiwi", "koala",
+	"koi", "kookaburra", "krill", "ladybug", "lapwing", "lark", "lemming", "lemur", "leopard", "limpet",
+	"lion", "llama", "lobster", "lynx", "macaw", "magpie", "mallard", "manatee", "mantis", "margay",
+	"marmot", "marten", "meerkat", "merlin", "mink", "minnow", "mole", "mongoose", "monkey", "moose",
+	"moth", "mouse", "muskox", "narwhal", "newt", "nightingale", "numbat", "nuthatch", "ocelot", "octopus",
+	"okapi", "opossum", "orca", "oriole", "oryx", "osprey", "ostrich", "otter", "owl", "ox",
+	"oyster", "panda", "pangolin", "panther", "parakeet", "parrot", "partridge", "pelican", "penguin", "perch",
+	"petrel", "pheasant", "pika", "pike", "platypus", "plover", "pony", "porcupine", "porpoise", "potoo",
+	"ptarmigan", "puffin", "puma", "quail", "quetzal", "quokka", "quoll", "rabbit", "raccoon", "raven",
+	"reindeer", "rhino", "roadrunner", "robin", "saiga", "salamander", "salmon", "sanderling", "sandpiper", "sardine",
+	"scallop", "seahorse", "seal", "serval", "shark", "shearwater", "siskin", "skylark", "snail", "sparrow",
+	"squid", "squirrel", "starfish", "starling", "stingray", "stork", "sturgeon", "swan", "takin", "tanager",
+	"tapir", "tern", "terrier", "thrush", "tiger", "toad", "tortoise", "toucan", "towhee", "trout",
+	"tuatara", "tuna", "turtle", "urchin", "vicuna", "vole", "wallaby", "walrus", "wapiti", "warbler",
+	"waxwing", "whimbrel", "wigeon", "wildcat", "wolf", "wolverine", "wombat", "wren", "yak", "zebra",
+}

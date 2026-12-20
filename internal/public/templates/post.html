@@ -1,0 +1,30 @@
+{{define "content"}}{{with .Post}}<article class="post">
+<header>
+<h1>{{.Title}}</h1>
+{{template "byline" .}}
+</header>
+<div class="prose">{{$.Body}}</div>
+{{template "tags" .Tags}}
+</article>{{end}}
+<section id="comments" class="comments">
+<h2>{{with .Comments}}{{len .}} comment{{if ne (len .) 1}}s{{end}}{{else}}Comments{{end}}</h2>
+{{range .Threads}}<article class="comment" id="c{{.ID}}"><p class="who">{{template "who" .}} <time class="muted" datetime="{{isoT .CreatedAt}}">{{day .CreatedAt}}</time> <a class="reply small" href="/p/{{$.Post.Slug}}?reply={{.ID}}#reply">Reply</a></p><p class="text">{{.HTML}}</p>
+{{range .Replies}}<article class="comment reply-comment" id="c{{.ID}}"><p class="who">{{template "who" .}} <time class="muted" datetime="{{isoT .CreatedAt}}">{{day .CreatedAt}}</time> <a class="reply small" href="/p/{{$.Post.Slug}}?reply={{.ID}}#reply">Reply</a></p><p class="text">{{.HTML}}</p></article>
+{{end}}</article>
+{{end}}
+{{with .Notice}}<p class="notice">{{.}}</p>{{end}}
+{{if .CommentsOff}}<p class="notice">Comments are temporarily unavailable.</p>{{else}}
+<form method="post" action="/p/{{.Post.Slug}}/comments" class="comment-form" id="reply">
+<input type="hidden" name="t" value="{{.FormTok}}">
+{{with .ReplyTo}}<input type="hidden" name="parent_id" value="{{.ID}}">
+<p class="small">Replying to {{template "who" .}} &middot; <a href="/p/{{$.Post.Slug}}#comments">cancel</a></p>{{end}}
+<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+<label>Comment<textarea name="comment" rows="4" maxlength="2000" required></textarea></label>
+{{with .Me}}<p class="small">Commenting as {{template "me-name" .}} &middot; <a href="/me?from={{$.Post.Slug}}">change name</a></p>{{end}}
+<p class="muted small">Plain text. {{if and .Me .Me.Trusted}}Your comments appear straight away.{{else}}Comments appear after {{owner}} approves them.{{end}}</p>
+{{if not .Me}}{{template "comment-privacy"}}{{end}}
+<button>Send</button>
+</form>{{end}}
+</section>
+{{template "subscribe" .}}
+{{end}}

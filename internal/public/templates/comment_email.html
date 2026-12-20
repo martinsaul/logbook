@@ -1,0 +1,15 @@
+{{define "content"}}<section class="comments step">
+<h1 class="listing">One more step</h1>
+<p>To post your comment on <a href="/p/{{.Post.Slug}}">{{.Post.Title}}</a>, confirm your email address. We'll send a 6-digit code and a link; either works.</p>
+{{with .Error}}<p class="notice bad">{{.}}</p>{{end}}
+<form method="post" action="/p/{{.Post.Slug}}/comments" class="comment-form">
+<input type="hidden" name="t" value="{{.FormTok}}">
+<input type="hidden" name="step" value="email">
+{{with .ReplyID}}<input type="hidden" name="parent_id" value="{{.}}">{{end}}
+<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+<label>Your comment<textarea name="comment" rows="4" maxlength="2000" required>{{.Draft}}</textarea></label>
+<label>Email<input type="email" name="email" value="{{.Email}}" maxlength="254" autocomplete="email" required autofocus></label>
+{{template "comment-privacy"}}
+<button>Send code</button>
+</form>
+</section>{{end}}

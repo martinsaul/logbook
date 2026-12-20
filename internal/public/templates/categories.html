@@ -1,0 +1,9 @@
+{{define "content"}}<h1 class="listing">Categories</h1>
+{{with .Projects}}<section class="cats"><h2>Projects</h2>
+<ul>{{range .}}<li><a href="/category/{{.Slug}}">{{.Name}}</a> <span class="muted">{{.Published}}</span>{{if .Description}}<br><span class="muted small">{{.Description}}</span>{{end}}</li>
+{{end}}</ul></section>{{end}}
+{{with .Personal}}<section class="cats"><h2>Personal</h2>
+<ul>{{range .}}<li><a href="/category/{{.Slug}}">{{.Name}}</a> <span class="muted">{{.Published}}</span>{{if .Description}}<br><span class="muted small">{{.Description}}</span>{{end}}</li>
+{{end}}</ul></section>{{end}}
+{{if not (or .Projects .Personal)}}<p class="muted">Nothing filed yet.</p>{{end}}
+{{end}}

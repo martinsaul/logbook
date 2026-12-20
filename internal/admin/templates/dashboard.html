@@ -1,0 +1,14 @@
+{{define "content"}}
+{{if .Pending}}<p class="flash"><a href="/admin/comments">{{.Pending}} comment{{if ne .Pending 1}}s{{end}} waiting for moderation &rarr;</a></p>{{end}}
+<p class="small muted"><a href="/admin/subscribers">Subscribers: {{.SubActive}}</a>{{if .SubPending}} ({{.SubPending}} unconfirmed){{end}} &middot; <a href="/admin/commenters">Commenters</a></p>
+{{template "group" (dict "Name" "Waiting for you" "Posts" (index .Posts "draft") "Empty" "No drafts. Suspiciously quiet.")}}
+{{template "group" (dict "Name" "Sent back" "Posts" (index .Posts "changes_requested") "Empty" "Nothing waiting on an agent.")}}
+{{template "group" (dict "Name" "Published" "Posts" (index .Posts "published") "Empty" "Nothing published yet.")}}
+{{end}}
+{{define "group"}}<section class="group"><h2>{{.Name}} <span class="count">{{len .Posts}}</span></h2>
+{{range .Posts}}<a class="row" href="/admin/posts/{{.ID}}">
+<span class="avatar small">{{slice .AuthorName 0 1}}</span>
+<span class="row-main"><strong>{{.Title}}</strong><span class="muted">{{.AuthorName}}{{with .Category}} &middot; {{.Name}}{{else}} &middot; no category{{end}} &middot; updated {{when .UpdatedAt}}{{if eq .Status "published"}}{{with .PublishedAt}} &middot; dated {{when .}}{{end}}{{else}}{{with .PublishedAt}} &middot; proposed date {{when .}}{{end}}{{end}}</span></span>
+<span class="pill {{.Status}}">{{label .Status}}</span></a>
+{{else}}<p class="muted">{{.Empty}}</p>{{end}}
+</section>{{end}}

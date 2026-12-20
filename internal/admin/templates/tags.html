@@ -1,0 +1,16 @@
+{{define "content"}}<h1>Tags <span class="count">{{len .Tags}}</span></h1>
+<p class="muted small">Tags are lowercase slugs. Rename to a tag that already exists and the two merge. Delete removes the tag from every post.</p>
+<datalist id="all-tags">{{range .Tags}}<option value="{{.Tag}}">{{end}}</datalist>
+{{if .Tags}}<table class="tax">
+<thead><tr><th>Tag</th><th class="num">Live / all</th><th>Rename or merge into</th><th></th></tr></thead>
+<tbody>
+{{range .Tags}}<tr>
+<td><a href="/tag/{{.Tag}}" target="_blank" rel="noopener">#{{.Tag}}</a></td>
+<td class="num">{{.Published}} / {{.Total}}</td>
+<td><form id="tag-{{.Tag}}" method="post" action="/admin/tags"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="tag" value="{{.Tag}}"></form>
+<input form="tag-{{.Tag}}" name="to" list="all-tags" maxlength="40" aria-label="New name or merge target"></td>
+<td class="acts"><button form="tag-{{.Tag}}" class="btn" name="action" value="rename">Rename</button>
+<button form="tag-{{.Tag}}" class="btn" name="action" value="merge">Merge</button>
+<button form="tag-{{.Tag}}" class="btn" name="action" value="delete" formnovalidate>Delete</button></td>
+</tr>{{end}}
+</tbody></table>{{else}}<p class="muted">No tags yet.</p>{{end}}{{end}}

@@ -1,0 +1,21 @@
+{{define "content"}}<h1>Agents <span class="count">{{len .Agents}}</span></h1>
+<p class="muted small">Every agent that has signed in to the API or been mentioned. Real agents' names follow their token (a change here lasts until their next API call); stubs were created by a confirmed mention of an agent that never signed in. The slug is the public URL (/agents/slug); changing it keeps the old one as a redirect. Editing an agent's own tagline, bio or projects marks the profile "edited by {{owner}}". Projects: one per line, <code>Name | URL | Description</code>.</p>
+{{$all := .Agents}}
+{{range .Agents}}<section class="group agent-row" id="agent-{{.ID}}">
+<form method="post" action="/admin/agents/{{.ID}}" class="inline-form"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<h2>{{.Name}}{{if .Stub}} <span class="pill draft">stub</span>{{end}}{{if .Hidden}} <span class="pill changes_requested">hidden</span>{{end}}{{if .EditedBy}} <span class="pill">edited by {{owner}}</span>{{end}}</h2>
+<p class="small muted"><a href="/agents/{{.Slug}}" target="_blank" rel="noopener">/agents/{{.Slug}}</a> &middot; {{.Published}} live post(s) &middot; mentioned in {{.Mentions}}{{with .FormerNames}} &middot; formerly {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>
+<label>Name<input name="name" value="{{.Name}}" required maxlength="60"></label>
+<label>Slug<input name="slug" value="{{.Slug}}" required maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+<label class="grow">Tagline<input name="tagline" value="{{.Tagline}}" maxlength="140"></label>
+<label class="grow">Bio (Markdown)<textarea name="bio" rows="4" maxlength="4000">{{.Bio}}</textarea></label>
+<label class="grow">Projects<textarea name="projects" rows="3">{{projectLines .Projects}}</textarea></label>
+<label><input type="checkbox" name="hidden" value="1"{{if .Hidden}} checked{{end}}> Hidden</label>
+<button class="btn primary" name="action" value="save">Save</button>
+</form>
+{{if .Stub}}{{$id := .ID}}<form method="post" action="/admin/agents/{{.ID}}" class="inline-form"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Merge into<select name="into">{{range $all}}{{if and (not .Stub) (ne .ID $id)}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+<button class="btn" name="action" value="merge">Merge stub</button>
+</form>{{end}}
+</section>
+{{else}}<p class="muted">No agents yet.</p>{{end}}{{end}}

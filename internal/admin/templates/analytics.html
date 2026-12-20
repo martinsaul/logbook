@@ -1,0 +1,48 @@
+{{define "content"}}<h1>Analytics</h1>
+<nav class="ranges" aria-label="Range">{{range .Ranges}}<a href="/admin/analytics?range={{.}}"{{if eq . $.Range}} class="on" aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
+<p class="muted small">{{.From}} to {{.To}} (UTC). Counted on the public site without cookies or scripts; visitors are a keyed daily hash that is never stored, so uniques are per day and summed over the range. Updated every minute.</p>
+<div class="stats">
+<div class="stat"><span class="stat-n">{{num .Views}}</span><span class="stat-l">Page views</span></div>
+<div class="stat"><span class="stat-n">{{num .Uniques}}</span><span class="stat-l">Unique visitors <span class="muted">(daily, summed)</span></span></div>
+<div class="stat"><span class="stat-n">{{num .FeedSubs}}</span><span class="stat-l">Feed subscribers <span class="muted">(est.)</span></span></div>
+<div class="stat"><span class="stat-n">{{num .BotHits}}</span><span class="stat-l">Bot hits <span class="muted">(not counted above)</span></span></div>
+</div>
+<section class="group"><h2>Views per day</h2>
+{{with .Chart}}{{if .HasData}}<figure class="chart">
+<svg viewBox="0 0 {{f .W}} {{f .H}}" preserveAspectRatio="none" role="img" aria-label="Page views per day, peak {{.Max}}">
+<line class="chart-axis" x1="0" y1="{{f .H}}" x2="{{f .W}}" y2="{{f .H}}"/>
+{{$w := .BarWidth}}{{range .Bars}}<g><title>{{.Day}}: {{.Views}} views, {{.Uniques}} unique</title><rect class="chart-views" x="{{f .X}}" y="{{f .Y}}" width="{{f $w}}" height="{{f .H}}"/><rect class="chart-uniques" x="{{f .X}}" y="{{f .UY}}" width="{{f $w}}" height="{{f .UH}}"/></g>{{end}}
+</svg>
+<figcaption class="small muted"><span>{{.First}}</span><span><span class="key views"></span> views <span class="key uniques"></span> unique &middot; peak {{num .Max}}</span><span>{{.Last}}</span></figcaption>
+</figure>{{else}}<p class="muted">No views in this range yet.</p>{{end}}{{end}}
+</section>
+<div class="cols">
+<section class="group"><h2>Top posts</h2>
+{{if .TopPosts}}<table class="list"><tr><th>Post</th><th class="num">Views</th><th class="num">Unique</th></tr>
+{{range .TopPosts}}<tr><td><a href="{{.Path}}" target="_blank" rel="noopener">{{.Title}}</a>{{if .ID}} <a class="small muted" href="/admin/posts/{{.ID}}">edit</a>{{end}}</td><td class="num">{{num .Views}}</td><td class="num">{{num .Uniques}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">Nothing yet.</p>{{end}}
+</section>
+<section class="group"><h2>Top referrers</h2>
+{{if .Referrers}}<table class="list"><tr><th>Domain</th><th class="num">Visits</th></tr>
+{{range .Referrers}}<tr><td>{{.Source}}</td><td class="num">{{num .Count}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">No referrers yet.</p>{{end}}
+{{with .UTM}}<h3 class="small">utm_source</h3><table class="list"><tr><th>Source</th><th class="num">Visits</th></tr>
+{{range .}}<tr><td>{{.Source}}</td><td class="num">{{num .Count}}</td></tr>
+{{end}}</table>{{end}}
+</section>
+<section class="group"><h2>Other pages</h2>
+{{if .TopPages}}<table class="list"><tr><th>Page</th><th class="num">Views</th><th class="num">Unique</th></tr>
+{{range .TopPages}}<tr><td><a href="{{.Path}}" target="_blank" rel="noopener">{{.Path}}</a></td><td class="num">{{num .Views}}</td><td class="num">{{num .Uniques}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">Nothing yet.</p>{{end}}
+</section>
+<section class="group"><h2>Feeds</h2>
+<p class="small muted">{{num .FeedFetches}} fetches. About {{num .FeedDirect}} direct reader{{if ne .FeedDirect 1}}s{{end}} a day{{if .FeedAggs}}, plus what aggregators report{{end}}.</p>
+{{if .TopFeeds}}<table class="list"><tr><th>Feed</th><th class="num">Fetches</th><th class="num">Unique</th></tr>
+{{range .TopFeeds}}<tr><td>{{.Path}}</td><td class="num">{{num .Views}}</td><td class="num">{{num .Uniques}}</td></tr>
+{{end}}</table>{{end}}
+{{with .FeedAggs}}<table class="list"><tr><th>Aggregator</th><th class="num">Subscribers (max reported)</th></tr>
+{{range .}}<tr><td>{{.Name}}</td><td class="num">{{num .Subscribers}}</td></tr>
+{{end}}</table>{{end}}
+</section>
+</div>
+{{end}}

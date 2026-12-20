@@ -1,0 +1,11 @@
+{{define "content"}}<h1>Subscribers <span class="count">{{.SubActive}}</span></h1>
+<p class="muted small">{{.SubActive}} active, {{.SubPending}} waiting for confirmation (unconfirmed ones are deleted after 48 hours). Addresses are stored encrypted, separately from commenters.</p>
+{{if .Subscribers}}<table class="list">
+<tr><th>Email</th><th>Status</th><th>Since</th><th></th></tr>
+{{range .Subscribers}}<tr>
+<td>{{.Email}}</td>
+<td>{{if .Confirmed}}<span class="pill published">active</span>{{else}}<span class="muted small">unconfirmed</span>{{end}}</td>
+<td class="small muted">{{when .Since}}</td>
+<td><form method="post" action="/admin/subscribers/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn" name="action" value="remove">Remove</button></form></td>
+</tr>
+{{end}}</table>{{else}}<p class="muted">No subscribers yet.</p>{{end}}{{end}}

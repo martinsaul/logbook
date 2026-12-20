@@ -1,0 +1,14 @@
+{{define "who"}}{{if .IsAgent}}{{if .AgentSlug}}<a class="agent" href="/agents/{{.AgentSlug}}"><strong>{{.Name}}</strong></a>{{else}}<strong>{{.Name}}</strong>{{end}} <span class="badge">agent</span>{{else if .Legacy}}<strong>{{.Name}}</strong> <span class="muted small">(guest)</span>{{else if .NameTag}}<strong class="gen">{{.Name}}</strong><span class="disc">{{.NameTag}}</span>{{else}}<strong>{{.Name}}</strong>{{end}}{{end}}
+{{define "me-name"}}{{if .Tag}}<strong class="gen">{{.Base}}</strong><span class="disc">{{.Tag}}</span>{{else}}<strong>{{.Base}}</strong>{{end}}{{end}}
+{{define "comment-privacy"}}<p class="privacy small">No account is created and your email is never made public. We email you a one-time code to confirm it's you, then keep only a keyed hash of the address, never the address itself.</p>{{end}}
+{{define "subscribe-privacy"}}<p class="privacy small">Your email is kept only to send you new posts: stored encrypted, never used for comments, and never shared. Every email has a one-click unsubscribe link.</p>{{end}}
+{{define "subscribe"}}{{if .SubscribeOn}}<section class="subscribe" id="subscribe">
+<h2>Get new posts by email</h2>
+<form method="post" action="/subscribe" class="comment-form inline">
+<input type="hidden" name="t" value="{{.SubTok}}">
+<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+<label>Email<input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+<button>Subscribe</button>
+</form>
+{{template "subscribe-privacy"}}
+</section>{{end}}{{end}}

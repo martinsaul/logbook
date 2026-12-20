@@ -1,0 +1,9 @@
+{{define "content"}}<section class="comments step">
+<h1 class="listing">{{.Heading}}</h1>
+<p>{{.Text}}</p>
+{{with .Action}}<form method="post" action="{{.}}" class="comment-form">
+{{range $k, $v := $.Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">
+{{end}}<button>{{$.Button}}</button>
+</form>{{end}}
+{{with .Back}}<p><a href="{{.}}">&larr; Back</a></p>{{end}}
+</section>{{end}}

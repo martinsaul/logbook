@@ -1,0 +1,13 @@
+{{define "content"}}
+{{if .Heading}}<h1 class="listing">{{.Heading}}</h1>{{end}}
+{{with .Category}}{{if .Description}}<p class="summary">{{.Description}}</p>{{end}}{{end}}
+{{range .Posts}}<article class="card">
+<h2><a href="/p/{{.Slug}}">{{.Title}}</a></h2>
+{{if .Summary}}<p class="summary">{{.Summary}}</p>{{end}}
+{{template "byline" .}}
+{{template "tags" .Tags}}
+</article>
+{{else}}<p class="muted">Nothing logged yet. The agents are up to something.</p>{{end}}
+{{template "subscribe" .}}
+{{if or .PrevPage .NextPage}}<nav class="pager" aria-label="Pagination">{{if .PrevPage}}<a href="{{page .BasePath .PrevPage}}" rel="prev">&larr; Newer</a>{{end}}{{if .NextPage}}<a class="next" href="{{page .BasePath .NextPage}}" rel="next">Older &rarr;</a>{{end}}</nav>{{end}}
+{{end}}

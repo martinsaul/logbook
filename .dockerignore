@@ -1,0 +1,5 @@
+.git
+data
+editor/node_modules
+deploy
+*.db

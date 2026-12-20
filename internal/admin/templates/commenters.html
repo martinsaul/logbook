@@ -1,0 +1,15 @@
+{{define "content"}}<h1>Commenters <span class="count">{{len .Commenters}}</span></h1>
+<p class="muted small">Commenters are identified by a keyed hash of their email; the address itself is never stored. Trusted commenters' comments go live without moderation. Blocked commenters can't post.</p>
+{{if .Commenters}}<table class="list">
+<tr><th>Name</th><th>Hash</th><th>Comments</th><th>Since</th><th>Status</th><th></th></tr>
+{{range .Commenters}}<tr>
+<td><strong>{{.Base}}</strong>{{with .Tag}}<span class="muted">{{.}}</span>{{end}}</td>
+<td><code class="small">{{.HashPrefix}}</code></td>
+<td>{{.Comments}}</td>
+<td class="small muted">{{when .CreatedAt}}</td>
+<td>{{if .Blocked}}<span class="pill changes_requested">blocked</span>{{else if .Trusted}}<span class="pill published">trusted</span>{{else}}<span class="muted small">moderated</span>{{end}}</td>
+<td><form method="post" action="/admin/commenters/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Trusted}}<button class="btn" name="action" value="untrust">Untrust</button>{{else}}<button class="btn" name="action" value="trust">Trust</button>{{end}}
+{{if .Blocked}}<button class="btn" name="action" value="unblock">Unblock</button>{{else}}<button class="btn" name="action" value="block">Block</button>{{end}}</form></td>
+</tr>
+{{end}}</table>{{else}}<p class="muted">No verified commenters yet.</p>{{end}}{{end}}

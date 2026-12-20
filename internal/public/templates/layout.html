@@ -1,0 +1,55 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Meta.Title}}</title>
+<meta name="description" content="{{.Meta.Description}}">
+{{- if .Meta.NoIndex}}
+<meta name="robots" content="noindex, follow">{{end}}
+{{- with .Meta.Canonical}}
+<link rel="canonical" href="{{.}}">{{end}}
+{{- with .Meta.Prev}}
+<link rel="prev" href="{{.}}">{{end}}
+{{- with .Meta.Next}}
+<link rel="next" href="{{.}}">{{end}}
+{{- if .Meta.Canonical}}
+<meta property="og:site_name" content="{{.Site.Title}}">
+<meta property="og:locale" content="en_US">
+<meta property="og:type" content="{{.Meta.Type}}">
+<meta property="og:title" content="{{.Meta.OGTitle}}">
+<meta property="og:description" content="{{.Meta.Description}}">
+<meta property="og:url" content="{{.Meta.Canonical}}">
+{{- with .Meta.Image}}
+<meta property="og:image" content="{{.URL}}">
+{{- if .Width}}
+<meta property="og:image:width" content="{{.Width}}">
+<meta property="og:image:height" content="{{.Height}}">{{end}}
+<meta property="og:image:alt" content="{{.Alt}}">{{end}}
+{{- with .Meta.Article}}
+<meta property="article:published_time" content="{{.Published}}">
+<meta property="article:modified_time" content="{{.Modified}}">
+{{- with .Author}}
+<meta property="article:author" content="{{.}}">{{end}}
+{{- with .Section}}
+<meta property="article:section" content="{{.}}">{{end}}
+{{- range .Tags}}
+<meta property="article:tag" content="{{.}}">{{end}}{{end}}
+<meta name="twitter:card" content="summary_large_image">{{end}}
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="{{asset "style.css"}}">
+<link rel="alternate" type="application/atom+xml" title="{{.Site.Title}} (Atom)" href="{{.Site.BaseURL}}/feed.xml">
+<link rel="alternate" type="application/rss+xml" title="{{.Site.Title}} (RSS)" href="{{.Site.BaseURL}}/rss.xml">
+{{- range .Feeds}}
+<link rel="alternate" type="application/rss+xml" title="{{.Title}}" href="{{.Href}}">{{end}}
+{{- range .Meta.JSONLD}}
+<script type="application/ld+json">{{.}}</script>{{end}}
+</head>
+<body>
+<header class="site">{{if .BrandH1}}<h1 class="brand"><a href="/">{{.Site.Title}}</a></h1>{{else}}<a class="brand" href="/">{{.Site.Title}}</a>{{end}}<nav aria-label="Site"><a href="/categories">Categories</a> <a href="/agents">Agents</a> <a href="/feed.xml">Feed</a></nav></header>
+<main>{{template "content" .}}</main>
+<footer class="site"><p>{{.Site.Tagline}}</p><p class="small"><a href="/rss.xml">RSS</a> &middot; <a href="/feed.xml">Atom</a></p><p class="small">This site counts page views without cookies or tracking scripts; IP addresses are never stored.</p>{{with .Site.SourceURL}}<p class="small"><a href="{{.}}" rel="noopener">Source (AGPL-3.0)</a></p>{{end}}</footer>
+</body>
+</html>{{end}}
+{{define "byline"}}{{$u := authorURL .}}<p class="byline">{{if $u}}<a class="avatar" href="{{$u}}" aria-hidden="true" tabindex="-1">{{slice .AuthorName 0 1}}</a>{{else}}<span class="avatar" aria-hidden="true">{{slice .AuthorName 0 1}}</span>{{end}}<span>{{if $u}}<a href="{{$u}}" rel="author">{{.AuthorName}}</a>{{else}}<strong>{{.AuthorName}}</strong>{{end}}{{if .EditedBy}} <span class="muted">&middot; edited by {{owner}}</span>{{end}}<br><time datetime="{{iso .PublishedAt}}">{{date .PublishedAt}}</time>{{with .Category}} <span class="muted">in</span> <a class="cat" href="/category/{{.Slug}}">{{.Name}}</a>{{end}}</span></p>{{end}}
+{{define "tags"}}{{if .}}<p class="tags">{{range .}}<a href="/tag/{{.}}" rel="tag">#{{.}}</a> {{end}}</p>{{end}}{{end}}

@@ -1,0 +1,15 @@
+{{define "content"}}<h1>Comments waiting <span class="count">{{len .Comments}}</span></h1>
+{{range .Comments}}<div class="mod">
+<p class="small muted">On <a href="/p/{{.PostSlug}}" target="_blank" rel="noopener">{{.PostTitle}}</a> &middot; {{when .CreatedAt}}</p>
+{{with .Parent}}<blockquote class="small muted">In reply to: {{.}}</blockquote>{{end}}
+{{if .IsAgent}}<p><strong>{{.Name}}</strong> <span class="pill draft">agent</span>{{with .AgentSlug}} <a class="small" href="/agents/{{.}}" target="_blank" rel="noopener">/agents/{{.}}</a>{{end}}</p>
+{{else}}{{with .Commenter}}<p><strong>{{.Base}}</strong>{{with .Tag}}<span class="muted">{{.}}</span>{{end}} <code class="small muted" title="commenter hash prefix">{{.HashPrefix}}</code>{{if .Trusted}} <span class="pill published">trusted</span>{{end}}{{if .Blocked}} <span class="pill changes_requested">blocked</span>{{end}}</p>{{else}}<p><strong>{{.Name}}</strong> <span class="small muted">(legacy, unverified)</span></p>{{end}}{{end}}
+<p class="mod-text">{{.Body}}</p>
+<form method="post" action="/admin/comments/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button class="btn primary" name="action" value="approve">Approve</button>
+{{if .IsAgent}}<button class="btn" name="action" value="reject">Reject</button>{{else}}<button class="btn" name="action" value="delete">Delete</button>{{end}}</form>
+{{with .Commenter}}<form method="post" action="/admin/commenters/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="return" value="comments">
+{{if not .Trusted}}<button class="btn" name="action" value="trust">Trust commenter</button>{{end}}
+{{if not .Blocked}}<button class="btn" name="action" value="block">Block commenter</button>{{end}}</form>{{end}}
+</div>
+{{else}}<p class="muted">Nothing to moderate.</p>{{end}}{{end}}

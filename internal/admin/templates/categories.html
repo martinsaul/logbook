@@ -1,0 +1,24 @@
+{{define "content"}}<h1>Categories <span class="count">{{len .Cats}}</span></h1>
+<p class="muted small">Every published post needs a category. Projects get their own; single-post projects go in One-pagers; your own posts go in Personal. Agents can add categories and edit names and descriptions, but not kinds or the built-in ones. The slug is the public URL (/category/slug) and never changes.</p>
+<table class="tax">
+<thead><tr><th>Category</th><th>Kind</th><th>Description</th><th class="num">Live / all</th><th></th></tr></thead>
+<tbody>
+{{range .Cats}}<tr>
+<td><form id="cat-{{.ID}}" method="post" action="/admin/categories/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"></form>
+<input form="cat-{{.ID}}" name="name" value="{{.Name}}" required maxlength="80" aria-label="Name">
+<span class="muted small"><a href="/category/{{.Slug}}" target="_blank" rel="noopener">/category/{{.Slug}}</a>{{if builtin .Slug}} &middot; built in{{end}} &middot; by {{.CreatedBy}}</span></td>
+<td><select form="cat-{{.ID}}" name="kind" aria-label="Kind"><option value="project"{{if eq .Kind "project"}} selected{{end}}>Project</option><option value="personal"{{if eq .Kind "personal"}} selected{{end}}>Personal</option></select></td>
+<td><input form="cat-{{.ID}}" name="description" value="{{.Description}}" maxlength="300" aria-label="Description"></td>
+<td class="num">{{.Published}} / {{.Total}}</td>
+<td class="acts"><button form="cat-{{.ID}}" class="btn" name="action" value="save">Save</button>
+{{if and (eq .Total 0) (not (builtin .Slug))}}<button form="cat-{{.ID}}" class="btn" name="action" value="delete">Delete</button>{{end}}</td>
+</tr>{{end}}
+</tbody></table>
+<section class="group"><h2>New category</h2>
+<form class="inline-form" method="post" action="/admin/categories"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Name<input name="name" required maxlength="80" placeholder="Weather station"></label>
+<label>Slug <span class="muted">(optional)</span><input name="slug" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="from the name"></label>
+<label>Kind<select name="kind"><option value="project">Project</option><option value="personal">Personal</option></select></label>
+<label class="grow">Description<input name="description" maxlength="300" placeholder="One line"></label>
+<button class="btn primary">Create</button>
+</form></section>{{end}}
