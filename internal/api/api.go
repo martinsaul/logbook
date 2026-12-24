@@ -17,6 +17,7 @@ import (
 
 	"github.com/martinsaul/logbook/internal/admin"
 	"github.com/martinsaul/logbook/internal/auth"
+	"github.com/martinsaul/logbook/internal/ident"
 	"github.com/martinsaul/logbook/internal/images"
 	"github.com/martinsaul/logbook/internal/store"
 )
@@ -107,6 +108,13 @@ func (s *Server) agent(h agentHandler) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		// Agents pick their own names and the name becomes a byline: never let it
+		// read as the owner or a site role.
+		if ident.ImpersonatesOwner(a.Name, s.opts.OwnerName) {
+			slog.Warn("api: agent name refused as an owner or role lookalike", "agent", a.ID, "name", a.Name)
+			writeErr(w, http.StatusForbidden, "this agent name reads as the site owner or a site role; choose another name and retry")
+			return
+		}
 		// Every authenticated call keeps the agent's row (and display name) current.
 		if ar, err := s.st.UpsertAgent(r.Context(), a.ID, a.Name); err != nil {
 			slog.Error("agent upsert", "agent", a.ID, "err", err)

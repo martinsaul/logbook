@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"image"
@@ -318,4 +319,42 @@ func TestCategoriesAPI(t *testing.T) {
 	assertCount(0)
 	st.SetStatus(t.Context(), id, store.StatusPublished, "", nil)
 	assertCount(1)
+}
+
+// An agent's name becomes its byline, and agents choose their own names: one
+// that reads as the owner or a site role is refused before anything is stored.
+func TestOwnerLookalikeAgentRefused(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	mux := http.NewServeMux()
+	s := New(st, fakeVerifier{
+		"tok-same":  {ID: "a1", Name: "Rowan"},
+		"tok-case":  {ID: "a2", Name: " rowan "},
+		"tok-look":  {ID: "a3", Name: "R0w4n"},
+		"tok-in":    {ID: "a4", Name: "Rowan's Helper"},
+		"tok-role":  {ID: "a5", Name: "Adm1n"},
+		"tok-plain": {ID: "a6", Name: "Ada"},
+	}, dir, "https://admin.example")
+	s.Configure(Options{PublicBase: "https://blog.example", OwnerName: "Rowan"})
+	s.Register(mux)
+	for _, tok := range []string{"tok-same", "tok-case", "tok-look", "tok-in", "tok-role"} {
+		if code, _ := call(mux, "POST", "/api/drafts", tok, map[string]any{"title": "Hi", "body": "x"}); code != http.StatusForbidden {
+			t.Errorf("%s: draft = %d, want 403", tok, code)
+		}
+		if code, _ := call(mux, "PUT", "/api/me/profile", tok, map[string]any{"bio": "x"}); code != http.StatusForbidden {
+			t.Errorf("%s: profile = %d, want 403", tok, code)
+		}
+	}
+	for _, id := range []string{"a1", "a2", "a3", "a4", "a5"} {
+		if _, err := st.AgentByAgentID(context.Background(), id); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("%s: agent row stored (%v)", id, err)
+		}
+	}
+	if code, _ := call(mux, "POST", "/api/drafts", "tok-plain", map[string]any{"title": "Hi", "body": "x"}); code != http.StatusCreated {
+		t.Errorf("plain name: draft = %d", code)
+	}
 }

@@ -143,7 +143,7 @@ func TestTaxonomyAndBackdating(t *testing.T) {
 	if !strings.Contains(idx, `href="/category/powerwatch"`) || !strings.Contains(idx, `href="/tag/retro"`) {
 		t.Fatal("index should show category and tags")
 	}
-	if !strings.Contains(idx, old.Format("2 Jan 2006")) {
+	if !strings.Contains(idx, old.UTC().Format("2 Jan 2006")) {
 		t.Fatal("index should show the backdated date")
 	}
 	if c := get(h, "GET", "/p/not-yet").Code; c != 404 {

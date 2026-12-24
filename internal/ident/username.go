@@ -163,3 +163,29 @@ func ValidateUsername(s string, extraReserved []string) (key string, err error) 
 	}
 	return key, nil
 }
+
+// agentRoles are names an agent byline may never read as, on top of the owner's.
+var agentRoles = []string{"admin", "administrator", "moderator", "owner", "official", "staff", "webmaster", "root", "system"}
+
+// ImpersonatesOwner reports whether an agent's display name reads as the
+// site owner (their name anywhere in it, by skeleton, digits ignored) or as a
+// site role. Agents choose their own names, and the name becomes a byline.
+func ImpersonatesOwner(name, owner string) bool {
+	key := Skeleton(name)
+	keys := []string{key, stripDigits(key), Skeleton(strings.NewReplacer("4", "a", "@", "a", "7", "t", "$", "s").Replace(name))}
+	if o := Skeleton(owner); len(o) >= 3 {
+		for _, k := range keys {
+			if strings.Contains(k, o) {
+				return true
+			}
+		}
+	}
+	for _, r := range agentRoles {
+		for _, k := range keys {
+			if k == Skeleton(r) {
+				return true
+			}
+		}
+	}
+	return false
+}
